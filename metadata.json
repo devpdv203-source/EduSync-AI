@@ -1,6 +1,7 @@
+
 {
-  "name": "CampusCore",
-  "description": "CampusCore is an academic management platform for student records, attendance, marks, assignments, study materials, reporting, and AI-assisted academic insights.",
+  "name": "EduSync AI",
+  "description": "EduSync AI is an AI-powered academic management platform for student records, attendance, marks, assignments, study materials, reporting, and AI-assisted academic insights.",
   "requestFramePermissions": ["camera", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
