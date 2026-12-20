@@ -1,0 +1,140 @@
+[35mbackend/config/firebase.ts[m[36m:[m[32m4[m[36m:[m * Firebase [1;31mAdmin[m SDK initialization for the Express backend.
+[35mbackend/config/firebase.ts[m[36m:[m[32m6[m[36m:[m *   - [1;31madmin[mAuth      → Firebase Authentication (verify ID tokens, manage users, set custom claims)
+[35mbackend/config/firebase.ts[m[36m:[m[32m7[m[36m:[m *   - [1;31madmin[mDb        → Cloud Firestore (server-trusted access, bypasses Firestore Security Rules)
+[35mbackend/config/firebase.ts[m[36m:[m[32m23[m[36m:[mimport { initializeApp, getApps, cert, type App } from "firebase-[1;31madmin[m/app";
+[35mbackend/config/firebase.ts[m[36m:[m[32m24[m[36m:[mimport { getAuth, type Auth } from "firebase-[1;31madmin[m/auth";
+[35mbackend/config/firebase.ts[m[36m:[m[32m25[m[36m:[mimport { getFirestore, type Firestore } from "firebase-[1;31madmin[m/firestore";
+[35mbackend/config/firebase.ts[m[36m:[m[32m26[m[36m:[mimport { getStorage, type Storage } from "firebase-[1;31madmin[m/storage";
+[35mbackend/config/firebase.ts[m[36m:[m[32m34[m[36m:[mfunction initFirebase[1;31mAdmin[m(): void {
+[35mbackend/config/firebase.ts[m[36m:[m[32m44[m[36m:[m      "Firebase [1;31mAdmin[m SDK is not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, " +
+[35mbackend/config/firebase.ts[m[36m:[m[32m55[m[36m:[m            // Firebase Storage is not automatically assigned by [1;31mAdmin[m SDK when
+[35mbackend/config/firebase.ts[m[36m:[m[32m67[m[36m:[m    initError = `Failed to initialize Firebase [1;31mAdmin[m SDK: ${
+[35mbackend/config/firebase.ts[m[36m:[m[32m73[m[36m:[m/** Firebase Storage [1;31mAdmin[m instance for server-authorized document uploads/downloads. */
+[35mbackend/config/firebase.ts[m[36m:[m[32m74[m[36m:[mexport function get[1;31mAdmin[mStorage(): Storage {
+[35mbackend/config/firebase.ts[m[36m:[m[32m75[m[36m:[m  initFirebase[1;31mAdmin[m();
+[35mbackend/config/firebase.ts[m[36m:[m[32m77[m[36m:[m    throw new Error(initError || "Firebase [1;31mAdmin[m Storage is not initialized.");
+[35mbackend/config/firebase.ts[m[36m:[m[32m82[m[36m:[m/** Returns true if the [1;31mAdmin[m SDK initialized successfully. */
+[35mbackend/config/firebase.ts[m[36m:[m[32m83[m[36m:[mexport function isFirebase[1;31mAdmin[mConfigured(): boolean {
+[35mbackend/config/firebase.ts[m[36m:[m[32m84[m[36m:[m  initFirebase[1;31mAdmin[m();
+[35mbackend/config/firebase.ts[m[36m:[m[32m89[m[36m:[mexport function getFirebase[1;31mAdmin[mError(): string | null {
+[35mbackend/config/firebase.ts[m[36m:[m[32m90[m[36m:[m  initFirebase[1;31mAdmin[m();
+[35mbackend/config/firebase.ts[m[36m:[m[32m94[m[36m:[m/** Firebase Auth [1;31mAdmin[m instance. Throws a clear error if not configured. */
+[35mbackend/config/firebase.ts[m[36m:[m[32m95[m[36m:[mexport function get[1;31mAdmin[mAuth(): Auth {
+[35mbackend/config/firebase.ts[m[36m:[m[32m96[m[36m:[m  initFirebase[1;31mAdmin[m();
+[35mbackend/config/firebase.ts[m[36m:[m[32m98[m[36m:[m    throw new Error(initError || "Firebase [1;31mAdmin[m Auth is not initialized.");
+[35mbackend/config/firebase.ts[m[36m:[m[32m103[m[36m:[m/** Firestore [1;31mAdmin[m instance. Throws a clear error if not configured. */
+[35mbackend/config/firebase.ts[m[36m:[m[32m104[m[36m:[mexport function get[1;31mAdmin[mDb(): Firestore {
+[35mbackend/config/firebase.ts[m[36m:[m[32m105[m[36m:[m  initFirebase[1;31mAdmin[m();
+[35mbackend/config/firebase.ts[m[36m:[m[32m107[m[36m:[m    throw new Error(initError || "Firebase [1;31mAdmin[m Firestore is not initialized.");
+[35mbackend/middleware/auth.ts[m[36m:[m[32m8[m[36m:[m *   req.user = { uid, [1;31mrole[m, email, name }
+[35mbackend/middleware/auth.ts[m[36m:[m[32m10[m[36m:[m * The [1;31mrole[m is NEVER read from the request body/query/headers. It is resolved from:
+[35mbackend/middleware/auth.ts[m[36m:[m[32m11[m[36m:[m *   1. The `[1;31mrole[m` custom claim embedded in the verified ID token (fast path, no Firestore read).
+[35mbackend/middleware/auth.ts[m[36m:[m[32m12[m[36m:[m *   2. If the claim is missing (e.g. [1;31mrole[m was just assigned and the client hasn't refreshed
+[35mbackend/middleware/auth.ts[m[36m:[m[32m13[m[36m:[m *      its token yet), fall back to reading Firestore `users/{uid}.[1;31mrole[m` — the source of truth —
+[35mbackend/middleware/auth.ts[m[36m:[m[32m17[m[36m:[m * [1;31madmin[m — the request is rejected. We do NOT default an unprovisioned user to any [1;31mrole[m
+[35mbackend/middleware/auth.ts[m[36m:[m[32m23[m[36m:[mimport { get[1;31mAdmin[mAuth, get[1;31mAdmin[mDb, isFirebase[1;31mAdmin[mConfigured } from "../config/firebase";
+[35mbackend/middleware/auth.ts[m[36m:[m[32m25[m[36m:[mexport type App[1;31mRole[m = "student" | "teacher" | "[1;31madmin[m";
+[35mbackend/middleware/auth.ts[m[36m:[m[32m29[m[36m:[m  [1;31mrole[m: App[1;31mRole[m;
+[35mbackend/middleware/auth.ts[m[36m:[m[32m44[m[36m:[mconst VALID_[1;31mROLE[mS: App[1;31mRole[m[] = ["student", "teacher", "[1;31madmin[m"];
+[35mbackend/middleware/auth.ts[m[36m:[m[32m46[m[36m:[mfunction isValid[1;31mRole[m(value: unknown): value is App[1;31mRole[m {
+[35mbackend/middleware/auth.ts[m[36m:[m[32m47[m[36m:[m  return typeof value === "string" && (VALID_[1;31mROLE[mS as string[]).includes(value);
+[35mbackend/middleware/auth.ts[m[36m:[m[32m60[m[36m:[m  if (!isFirebase[1;31mAdmin[mConfigured()) {
+[35mbackend/middleware/auth.ts[m[36m:[m[32m63[m[36m:[m      error: "Server auth is not configured. Firebase [1;31mAdmin[m SDK credentials are missing.",
+[35mbackend/middleware/auth.ts[m[36m:[m[32m84[m[36m:[m    const decoded = await get[1;31mAdmin[mAuth().verifyIdToken(idToken);
+[35mbackend/middleware/auth.ts[m[36m:[m[32m87[m[36m:[m    let [1;31mrole[m: App[1;31mRole[m | undefined = isValid[1;31mRole[m((decoded as any).[1;31mrole[m)
+[35mbackend/middleware/auth.ts[m[36m:[m[32m88[m[36m:[m      ? ((decoded as any).[1;31mrole[m as App[1;31mRole[m)
+[35mbackend/middleware/auth.ts[m[36m:[m[32m91[m[36m:[m    if (![1;31mrole[m) {
+[35mbackend/middleware/auth.ts[m[36m:[m[32m93[m[36m:[m      const userDoc = await get[1;31mAdmin[mDb().collection("users").doc(uid).get();
+[35mbackend/middleware/auth.ts[m[36m:[m[32m100[m[36m:[m            "Contact an [1;31madmin[mistrator.",
+[35mbackend/middleware/auth.ts[m[36m:[m[32m106[m[36m:[m      if (!isValid[1;31mRole[m(data?.[1;31mrole[m)) {
+[35mbackend/middleware/auth.ts[m[36m:[m[32m109[m[36m:[m          error: "Account is provisioned but has no valid [1;31mrole[m assigned. Contact an [1;31madmin[mistrator.",
+[35mbackend/middleware/auth.ts[m[36m:[m[32m114[m[36m:[m      [1;31mrole[m = data!.[1;31mrole[m as App[1;31mRole[m;
+[35mbackend/middleware/auth.ts[m[36m:[m[32m118[m[36m:[m      get[1;31mAdmin[mAuth()
+[35mbackend/middleware/auth.ts[m[36m:[m[32m119[m[36m:[m        .setCustomUserClaims(uid, { [1;31mrole[m })
+[35mbackend/middleware/auth.ts[m[36m:[m[32m127[m[36m:[m      [1;31mrole[m,
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m9[m[36m:[m *   require[1;31mRole[m(...[1;31mrole[ms)
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m10[m[36m:[m *     → allows the request only if req.user.[1;31mrole[m is one of the given [1;31mrole[ms.
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m11[m[36m:[m *     → use for endpoints that are [1;31mrole[m-gated regardless of whose data is involved
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m12[m[36m:[m *       (e.g. only [1;31madmin[ms can list all users).
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m14[m[36m:[m *   requireSelfOr[1;31mRole[m(paramName, ...[1;31mrole[ms)
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m16[m[36m:[m *       (req.user.uid === the :paramName route param), OR if their [1;31mrole[m is
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m17[m[36m:[m *       one of the given [1;31mrole[ms (e.g. teacher/[1;31madmin[m can access any student's data,
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m24[m[36m:[mimport type { App[1;31mRole[m } from "./auth";
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m26[m[36m:[m/** Restrict a route to one or more [1;31mrole[ms. Must run after verifyFirebaseToken. */
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m27[m[36m:[mexport function require[1;31mRole[m(...[1;31mrole[ms: App[1;31mRole[m[]) {
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m34[m[36m:[m    if (![1;31mrole[ms.includes(req.user.[1;31mrole[m)) {
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m37[m[36m:[m        error: `Forbidden: this action requires one of the following [1;31mrole[ms: ${[1;31mrole[ms.join(", ")}.`,
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m48[m[36m:[m * OR to a privileged [1;31mrole[m that's allowed to act on behalf of others (typically teacher/[1;31madmin[m).
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m50[m[36m:[m * Example: router.get("/:uid", requireSelfOr[1;31mRole[m("uid", "teacher", "[1;31madmin[m"), handler)
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m52[m[36m:[m *   - A teacher or [1;31madmin[m hitting the same route is always allowed through (further per-resource
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m56[m[36m:[mexport function requireSelfOr[1;31mRole[m(paramName: string, ...[1;31mrole[ms: App[1;31mRole[m[]) {
+[35mbackend/middleware/authorize.ts[m[36m:[m[32m65[m[36m:[m    if (req.user.uid === targetId || [1;31mrole[ms.includes(req.user.[1;31mrole[m)) {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m2[m[36m:[mimport { Timestamp, type Firestore } from "firebase-[1;31madmin[m/firestore";
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m3[m[36m:[mimport { get[1;31mAdmin[mDb } from "../config/firebase";
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m5[m[36m:[mimport { require[1;31mRole[m } from "../middleware/authorize";
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m47[m[36m:[m  is[1;31mAdmin[m: boolean,
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m62[m[36m:[m  if (teacherUid && !is[1;31mAdmin[m && subject.teacherId !== teacherUid) {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m85[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m91[m[36m:[m    if (req.user!.[1;31mrole[m === "student") {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m115[m[36m:[m    } else if (req.user!.[1;31mrole[m === "teacher") {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m131[m[36m:[mrouter.post("/", verifyFirebaseToken, require[1;31mRole[m("teacher", "[1;31madmin[m"), async (req: Request, res: Response) => {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m133[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m148[m[36m:[m      if (req.user!.[1;31mrole[m === "teacher" && subject.teacherId !== req.user!.uid) throw new AssignmentRouteError(403, "You are not authorized to manage assignments for this subject.");
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m150[m[36m:[m      const result = await validateAssignmentContext(db, subjectId, divisionId, semesterId, req.user!.[1;31mrole[m === "teacher" ? req.user!.uid : null, req.user!.[1;31mrole[m === "[1;31madmin[m");
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m181[m[36m:[mrouter.patch("/:id", verifyFirebaseToken, require[1;31mRole[m("teacher", "[1;31madmin[m"), async (req: Request, res: Response) => {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m183[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m187[m[36m:[m    if (req.user!.[1;31mrole[m === "teacher" && String(current.createdBy) !== req.user!.uid) {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m205[m[36m:[m        if (req.user!.[1;31mrole[m === "teacher" && subject.teacherId !== req.user!.uid) throw new AssignmentRouteError(403, "You are not authorized to manage assignments for this subject.");
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m207[m[36m:[m        await validateAssignmentContext(db, subjectId, divisionId, semesterId, req.user!.[1;31mrole[m === "teacher" ? req.user!.uid : null, req.user!.[1;31mrole[m === "[1;31madmin[m");
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m228[m[36m:[mrouter.delete("/:id", verifyFirebaseToken, require[1;31mRole[m("teacher", "[1;31madmin[m"), async (req: Request, res: Response) => {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m230[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m234[m[36m:[m    if (req.user!.[1;31mrole[m === "teacher" && String(assignment.createdBy) !== req.user!.uid) {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m252[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m259[m[36m:[m    if (req.user!.[1;31mrole[m === "student") {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m266[m[36m:[m    } else if (req.user!.[1;31mrole[m === "teacher") {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m284[m[36m:[m    if (studentId && req.user!.[1;31mrole[m !== "student") docs = docs.filter(d => String(d.data().studentId) === studentId);
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m287[m[36m:[m      if (req.user!.[1;31mrole[m === "teacher" && typeof data.studentId === "string") {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m304[m[36m:[mrouter.post("/submissions", verifyFirebaseToken, require[1;31mRole[m("student"), async (req: Request, res: Response) => {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m306[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m351[m[36m:[mrouter.patch("/submissions/:id/evaluate", verifyFirebaseToken, require[1;31mRole[m("teacher", "[1;31madmin[m"), async (req: Request, res: Response) => {
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m353[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/assignments.routes.ts[m[36m:[m[32m362[m[36m:[m    if (req.user!.[1;31mrole[m === "teacher") {
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m9[m[36m:[m} from "firebase-[1;31madmin[m/firestore";
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m10[m[36m:[mimport { get[1;31mAdmin[mDb } from "../config/firebase";
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m12[m[36m:[mimport { require[1;31mRole[m } from "../middleware/authorize";
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m131[m[36m:[m  requester[1;31mRole[m: "teacher" | "[1;31madmin[m",
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m209[m[36m:[m  if (requester[1;31mRole[m === "teacher") {
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m358[m[36m:[m  require[1;31mRole[m("teacher", "[1;31madmin[m"),
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m361[m[36m:[m      const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m363[m[36m:[m      const requester[1;31mRole[m = req.user!.[1;31mrole[m === "[1;31madmin[m" ? "[1;31madmin[m" : "teacher";
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m364[m[36m:[m      const validated = await validateAcademicContext(db, body, req.user!.uid, requester[1;31mRole[m);
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m398[m[36m:[m      if (req.user!.[1;31mrole[m === "teacher") data.teacherId = actorUid;
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m439[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m442[m[36m:[m    if (req.user!.[1;31mrole[m === "student") {
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m444[m[36m:[m    } else if (req.user!.[1;31mrole[m === "teacher") {
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m480[m[36m:[m  require[1;31mRole[m("teacher", "[1;31madmin[m"),
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m484[m[36m:[m      const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/attendance.routes.ts[m[36m:[m[32m518[m[36m:[m      if (req.user!.[1;31mrole[m === "teacher") {
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m11[m[36m:[m *     → req.user = { uid, [1;31mrole[m }
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m20[m[36m:[m *                              about the caller (uid + [1;31mrole[m), for testing that tokens/[1;31mrole[ms
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m22[m[36m:[m *   GET  /api/auth/[1;31madmin[m-check    → [1;31madmin[m-only test route (require[1;31mRole[m).
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m23[m[36m:[m *   GET  /api/auth/teacher-check  → teacher+[1;31madmin[m test route (require[1;31mRole[m).
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m24[m[36m:[m *   GET  /api/auth/student-check/:uid → self-or-staff test route (requireSelfOr[1;31mRole[m), proves a
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m27[m[36m:[m * None of these routes accept a [1;31mrole[m/uid from the client — everything is derived from the
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m32[m[36m:[mimport { get[1;31mAdmin[mDb } from "../config/firebase";
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m34[m[36m:[mimport { require[1;31mRole[m, requireSelfOr[1;31mRole[m } from "../middleware/authorize";
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m47[m[36m:[m    const db = get[1;31mAdmin[mDb();
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m55[m[36m:[m        error: "Account not provisioned. Contact an [1;31madmin[mistrator.",
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m72[m[36m:[m        [1;31mrole[m: data.[1;31mrole[m,
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m97[m[36m:[m * Minimal identity echo for testing token verification + [1;31mrole[m resolution in isolation.
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m103[m[36m:[m/** GET /api/auth/[1;31madmin[m-check — proves require[1;31mRole[m("[1;31madmin[m") rejects non-[1;31madmin[ms. */
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m105[m[36m:[m  "/[1;31madmin[m-check",
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m107[m[36m:[m  require[1;31mRole[m("[1;31madmin[m"),
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m109[m[36m:[m    res.json({ success: true, message: `[1;31mAdmin[m access confirmed for ${req.user!.uid}.` });
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m113[m[36m:[m/** GET /api/auth/teacher-check — proves require[1;31mRole[m("teacher", "[1;31madmin[m") allows both. */
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m117[m[36m:[m  require[1;31mRole[m("teacher", "[1;31madmin[m"),
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m121[m[36m:[m      message: `Teacher/[1;31mAdmin[m access confirmed for ${req.user!.uid} ([1;31mrole[m: ${req.user!.[1;31mrole[m}).`,
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m127[m[36m:[m * GET /api/auth/student-check/:uid — proves requireSelfOr[1;31mRole[m works:
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m130[m[36m:[m *   - A teacher/[1;31madmin[m calling this with any uid: 200.
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m135[m[36m:[m  requireSelfOr[1;31mRole[m("uid", "teacher", "[1;31madmin[m"),
+[35mbackend/routes/auth.routes.ts[m[36m:[m[32m139[m[36m:[m      message: `Access to identity ${req.params.uid} confirmed for requester ${req.user!.uid} ([1;31mrole[m: ${req.user!.[1;31mrole[m}).`,

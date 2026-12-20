@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useApp } from "../../context/AppContext";
-import { FileText, Plus, Award, X, Save, Loader2 } from "lucide-react";
+import { FileText, Plus, Award, X, Save, Loader2, Paperclip, Download } from "lucide-react";
+import { uploadPdf, downloadStoredFile } from "../../lib/supabaseFileStorage";
 
 export const AssignmentManager: React.FC = () => {
   const {
@@ -30,6 +31,9 @@ export const AssignmentManager: React.FC = () => {
   const [maxScore, setMaxScore] = useState(100);
   const [rubric, setRubric] = useState("Code Quality (40%), Documentation (30%), Correctness (30%)");
   const [saving, setSaving] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentPath, setAttachmentPath] = useState("");
+  const [attachmentName, setAttachmentName] = useState("");
 
   const formSubjects = useMemo(
     () => subjects.filter(subject => subject.semesterId === formSemesterId),
@@ -71,6 +75,9 @@ export const AssignmentManager: React.FC = () => {
     setDueDate("");
     setDivisionId("all");
     setFormSemesterId(selectedSemesterId);
+    setAttachmentFile(null);
+    setAttachmentPath("");
+    setAttachmentName("");
   };
 
   const openEditAssignment = (assignment: typeof assignments[number]) => {
@@ -84,19 +91,29 @@ export const AssignmentManager: React.FC = () => {
     setDueDate(assignment.dueDate || "");
     setMaxScore(assignment.maxScore);
     setRubric(assignment.rubric || "");
+    setAttachmentPath(assignment.attachmentUrl || "");
+    setAttachmentName(assignment.attachmentName || "");
+    setAttachmentFile(null);
     setCreateModalOpen(true);
   };
 
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !description.trim() || !subjectId || !formSemesterId) {
-      alert("Please select semester, subject, and add assignment details.");
+    if (!title.trim() || !subjectId || !formSemesterId) {
+      alert("Please select semester and subject, and enter an assignment title.");
       return;
     }
 
     const subjectObj = formSubjects.find(subject => subject.id === subjectId);
     setSaving(true);
     try {
+      let savedAttachmentPath = attachmentPath;
+      let savedAttachmentName = attachmentName;
+      if (attachmentFile) {
+        const uploaded = await uploadPdf(attachmentFile, "assignment-attachment");
+        savedAttachmentPath = uploaded.storagePath;
+        savedAttachmentName = uploaded.fileName;
+      }
       if (editingAssignmentId) {
         const result = await updateAssignment(editingAssignmentId, {
           subjectId,
@@ -105,11 +122,13 @@ export const AssignmentManager: React.FC = () => {
           targetDivisionIds: divisionId === "all" ? formDivisions.map(division => division.id) : [divisionId],
           semesterId: formSemesterId,
           title: title.trim(),
-          description: description.trim(),
+          description: description.trim() || (savedAttachmentPath ? "See the attached PDF for assignment instructions." : "No additional written instructions."),
           note: note.trim(),
           dueDate,
           maxScore,
           rubric: rubric.trim(),
+          attachmentUrl: savedAttachmentPath || undefined,
+          attachmentName: savedAttachmentName || undefined,
         });
         if (!result.success) { alert(result.message); return; }
         setCreateModalOpen(false);
@@ -126,11 +145,13 @@ export const AssignmentManager: React.FC = () => {
         targetDivisionIds: divisionId === "all" ? formDivisions.map(division => division.id) : [divisionId],
         semesterId: formSemesterId,
         title: title.trim(),
-        description: description.trim(),
+        description: description.trim() || (savedAttachmentPath ? "See the attached PDF for assignment instructions." : "No additional written instructions."),
         note: note.trim(),
         dueDate,
         maxScore,
         rubric: rubric.trim(),
+        attachmentUrl: savedAttachmentPath || undefined,
+        attachmentName: savedAttachmentName || undefined,
         createdBy: currentUser.uid,
       });
       if (!result.success) { alert(result.message); return; }
@@ -226,6 +247,7 @@ export const AssignmentManager: React.FC = () => {
                   </div>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-3 leading-relaxed">{selectedAssignment.description}</p>
+              {selectedAssignment.attachmentUrl && <button type="button" onClick={() => downloadStoredFile(selectedAssignment.attachmentUrl!, selectedAssignment.attachmentName || `${selectedAssignment.title}.pdf`).catch(err => alert(err.message))} className="mt-3 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold inline-flex items-center gap-2"><Download className="w-4 h-4"/>Download assignment PDF: {selectedAssignment.attachmentName || "Attachment"}</button>}
                 {selectedAssignment.note && <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><strong>Note for students:</strong> {selectedAssignment.note}</div>}
               </div>
 
@@ -269,8 +291,8 @@ export const AssignmentManager: React.FC = () => {
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Due Date</label><input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs" /></div>
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Maximum Marks</label><input type="number" min={1} max={1000} value={maxScore} onChange={e => setMaxScore(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs" /></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Assignment Text / Requirements</label><textarea required rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="Detailed assignment instructions for students..." className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs" /></div>
               <div><label className="block text-xs font-bold text-slate-600 mb-1">Note for Students <span className="font-normal text-slate-400">(optional)</span></label><textarea rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="Any extra instruction, reminder, submission rule, etc." className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs" /></div>
+              <div className="rounded-xl border border-dashed border-slate-300 p-3"><label className="block text-xs font-bold text-slate-600 mb-2">Optional Assignment PDF Attachment (max 10 MB)</label><input type="file" accept="application/pdf,.pdf" onChange={e => setAttachmentFile(e.target.files?.[0] || null)} className="w-full text-xs" />{attachmentName && !attachmentFile && <p className="mt-2 text-[11px] text-slate-500">Current attachment: {attachmentName}</p>}{attachmentFile && <p className="mt-2 text-[11px] text-indigo-600">Selected: {attachmentFile.name}</p>}</div>
               <div><label className="block text-xs font-bold text-slate-600 mb-1">Grading Rubric</label><input value={rubric} onChange={e => setRubric(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs" /></div>
               <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={() => setCreateModalOpen(false)} className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button><button disabled={saving} type="submit" className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-2 disabled:opacity-60">{saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} {saving ? (editingAssignmentId ? "Saving..." : "Publishing...") : (editingAssignmentId ? "Save Changes" : "Publish Assignment")}</button></div>
             </form>
@@ -292,6 +314,9 @@ const SubmissionEvaluation: React.FC<SubmissionEvaluationProps> = ({ submission,
   const [grade, setGrade] = useState(submission.grade ?? 0);
   const [feedback, setFeedback] = useState(submission.feedback ?? "");
   const [saving, setSaving] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentPath, setAttachmentPath] = useState("");
+  const [attachmentName, setAttachmentName] = useState("");
 
   const save = async () => {
     if (grade < 0 || grade > maxScore) { alert(`Grade must be between 0 and ${maxScore}.`); return; }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useApp } from "../../context/AppContext";
-import { FileText, UploadCloud, CheckCircle2, Send } from "lucide-react";
+import { FileText, UploadCloud, CheckCircle2, Send, Download } from "lucide-react";
+import { uploadPdf, downloadStoredFile } from "../../lib/supabaseFileStorage";
 
 export const StudentAssignmentsView: React.FC = () => {
   const {
@@ -21,8 +22,8 @@ export const StudentAssignmentsView: React.FC = () => {
     [currentUser.uid, myStudentObj]
   );
   const [selectedAsgnId, setSelectedAsgnId] = useState<string | null>(assignments[0]?.id || null);
-  const [fileName, setFileName] = useState("");
-  const [fileUrl, setFileUrl] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (assignments.length > 0 && (!selectedAsgnId || !assignments.some(a => a.id === selectedAsgnId))) setSelectedAsgnId(assignments[0]?.id || null);
@@ -35,21 +36,30 @@ export const StudentAssignmentsView: React.FC = () => {
 
   const handleSubmitFile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedAsgnId || !selectedAsgn || !fileName.trim() || !fileUrl.trim()) {
-      alert("Please provide the solution file name and file URL.");
+    if (!selectedAsgnId || !selectedAsgn || !selectedFile) {
+      alert("Please choose your solution PDF first.");
       return;
     }
-    const result = await submitAssignment({
-      assignmentId: selectedAsgnId,
-      assignmentTitle: selectedAsgn.title,
-      studentId: myStudentObj?.id || currentUser.uid,
-      studentName: myStudentObj?.name || currentUser.name,
-      fileName: fileName.trim(),
-      fileUrl: fileUrl.trim(),
-      fileSize: "",
-    });
-    if (!result.success) alert(result.message);
-    else alert(result.message);
+    setUploading(true);
+    try {
+      const uploaded = await uploadPdf(selectedFile, "assignment-submission");
+      const result = await submitAssignment({
+        assignmentId: selectedAsgnId,
+        assignmentTitle: selectedAsgn.title,
+        studentId: myStudentObj?.id || currentUser.uid,
+        studentName: myStudentObj?.name || currentUser.name,
+        fileName: uploaded.fileName,
+        fileUrl: uploaded.storagePath,
+        fileSize: `${(uploaded.fileSize / (1024 * 1024)).toFixed(2)} MB`,
+      });
+      if (!result.success) { alert(result.message); return; }
+      setSelectedFile(null);
+      alert("PDF uploaded and submission recorded.");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "PDF upload failed.");
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -85,12 +95,17 @@ export const StudentAssignmentsView: React.FC = () => {
               </div>
               <div className="mt-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap"><strong className="block mb-2 text-slate-900 dark:text-slate-100">Assignment Details</strong>{selectedAsgn.description}</div>
               {selectedAsgn.note && <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><strong>Teacher Note:</strong> {selectedAsgn.note}</div>}
+              {selectedAsgn.attachmentUrl && <button
+                type="button"
+                onClick={() => downloadStoredFile(selectedAsgn.attachmentUrl!, selectedAsgn.attachmentName || `${selectedAsgn.title}.pdf`).catch(err => alert(err instanceof Error ? err.message : "Unable to download assignment PDF."))}
+                className="mt-3 px-4 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-2 border border-indigo-100"
+              ><Download className="w-4 h-4" />Download Assignment PDF{selectedAsgn.attachmentName ? `: ${selectedAsgn.attachmentName}` : ""}</button>}
               <div className="mt-3 text-[11px] text-slate-500">Maximum marks: <strong>{selectedAsgn.maxScore}</strong>{selectedAsgn.rubric ? ` • Rubric: ${selectedAsgn.rubric}` : ""}</div>
             </div>
 
             <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 space-y-4">
               <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">Your Solution Submission</h4>
-              {mySubmission ? <div className="space-y-3"><div className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200"><div className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-emerald-500" /><div><span className="text-xs font-bold block">{mySubmission.fileName}</span><span className="text-[10px] text-slate-400">Submitted: {mySubmission.submittedAt}</span></div></div><span className="text-xs font-bold">{mySubmission.status === "evaluated" ? `Score: ${mySubmission.grade} / ${selectedAsgn.maxScore}` : "Under Evaluation"}</span></div>{mySubmission.feedback && <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs"><strong>Teacher Feedback:</strong> {mySubmission.feedback}</div>}</div> : <form onSubmit={handleSubmitFile} className="space-y-3"><div className="flex items-center gap-2 text-xs text-slate-500"><UploadCloud className="w-5 h-5 text-indigo-500" /> Enter the solution file reference below.</div><input required value={fileName} onChange={e => setFileName(e.target.value)} placeholder="Solution.pdf" className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /><input required value={fileUrl} onChange={e => setFileUrl(e.target.value)} placeholder="Secure file URL" className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /><button type="submit" className="w-full py-2.5 rounded-2xl bg-indigo-600 text-white text-xs font-bold flex items-center justify-center gap-2"><Send className="w-4 h-4" />Submit Solution</button></form>}
+              {mySubmission ? <div className="space-y-3"><div className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200"><div className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-emerald-500" /><div><span className="text-xs font-bold block">{mySubmission.fileName}</span><span className="text-[10px] text-slate-400">Submitted: {mySubmission.submittedAt}</span></div></div><span className="text-xs font-bold">{mySubmission.status === "evaluated" ? `Score: ${mySubmission.grade} / ${selectedAsgn.maxScore}` : "Under Evaluation"}</span></div><button type="button" onClick={() => downloadStoredFile(mySubmission.fileUrl, mySubmission.fileName).catch(err => alert(err.message))} className="px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-2"><Download className="w-4 h-4"/>Download submitted PDF</button>{mySubmission.feedback && <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs"><strong>Teacher Feedback:</strong> {mySubmission.feedback}</div>}</div> : <form onSubmit={handleSubmitFile} className="space-y-3"><div className="flex items-center gap-2 text-xs text-slate-500"><UploadCloud className="w-5 h-5 text-indigo-500" /> Choose your solution PDF (max 10 MB).</div><input required type="file" accept="application/pdf,.pdf" onChange={e => setSelectedFile(e.target.files?.[0] || null)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /><button disabled={uploading} type="submit" className="w-full py-2.5 rounded-2xl bg-indigo-600 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2">{uploading ? "Uploading..." : <><Send className="w-4 h-4" />Submit Solution</>}</button></form>}
             </div>
           </div> : <div className="p-12 text-center text-slate-400">No assignment selected.</div>}
         </div>

@@ -45,6 +45,8 @@ export const UserManagementView: React.FC = () => {
 
   // Add User Modal State
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
+  const [addUserError, setAddUserError] = useState<string | null>(null);
+  const [isCreatingUser, setIsCreatingUser] = useState(false);
   const [newUserName, setNewUserName] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserRole, setNewUserRole] = useState<UserRole>("student");
@@ -127,18 +129,26 @@ export const UserManagementView: React.FC = () => {
 
   const handleCreateUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newUserName || !newUserEmail) return;
+    setAddUserError(null);
+    if (!newUserName.trim() || !newUserEmail.trim()) {
+      setAddUserError("Full name and email are required.");
+      return;
+    }
+    if (isCreatingUser) return;
 
     // PHASE 4: divisionId, semesterId, and a real enrollment number are required for
     // student accounts — no auto-generated placeholder enrollment number and no default
     // division are used here anymore (both were removed as unsafe fallback patterns).
-    if (newUserRole === "student" && (!newUserSemesterId || !newUserDivisionId || !newUserEnrollment)) {
+    if (newUserRole === "student" && (!newUserSemesterId || !newUserDivisionId || !newUserEnrollment.trim())) {
+      setAddUserError("For student accounts, select a semester and division and enter an enrollment number.");
       return;
     }
 
+    setIsCreatingUser(true);
+    try {
     const created = await addUser({
-      name: newUserName,
-      email: newUserEmail,
+      name: newUserName.trim(),
+      email: newUserEmail.trim(),
       role: newUserRole,
       department: newUserDepartment,
       enrollmentNo: newUserRole === "student" ? newUserEnrollment : undefined,
@@ -147,7 +157,10 @@ export const UserManagementView: React.FC = () => {
         : {})
     } as Partial<UserProfile> & { divisionId?: string; semesterId?: string });
 
-    if (!created) return;
+    if (!created) {
+      setAddUserError("User creation failed. Check the exact error notification or the POST /api/users response in DevTools → Network.");
+      return;
+    }
 
     setAddUserModalOpen(false);
     setNewUserName("");
@@ -155,6 +168,12 @@ export const UserManagementView: React.FC = () => {
     setNewUserEnrollment("");
     setNewUserDivisionId("");
     setNewUserSemesterId(selectedSemesterId);
+    } catch (err) {
+      console.error("User creation form error:", err);
+      setAddUserError(err instanceof Error ? err.message : "Unexpected error while creating the account.");
+    } finally {
+      setIsCreatingUser(false);
+    }
   };
 
   if (role !== "admin") {
@@ -188,7 +207,7 @@ export const UserManagementView: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setAddUserModalOpen(true)}
+          onClick={() => { setAddUserError(null); setAddUserModalOpen(true); }}
           className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/25 flex items-center justify-center space-x-2 self-start md:self-auto"
         >
           <UserPlus className="w-4 h-4" />
@@ -578,12 +597,18 @@ export const UserManagementView: React.FC = () => {
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Provision New User Account
               </h3>
-              <button onClick={() => setAddUserModalOpen(false)} className="text-slate-400">
+              <button type="button" onClick={() => { setAddUserModalOpen(false); setAddUserError(null); }} className="text-slate-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateUserSubmit} className="space-y-4">
+              {addUserError && (
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                  <div className="font-bold mb-1">Could not create user</div>
+                  <div>{addUserError}</div>
+                </div>
+              )}
               <div>
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">Full Name *</label>
                 <input
@@ -699,9 +724,10 @@ export const UserManagementView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20"
+                  disabled={isCreatingUser}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20"
                 >
-                  Create User
+                  {isCreatingUser ? "Creating..." : "Create User"}
                 </button>
               </div>
             </form>

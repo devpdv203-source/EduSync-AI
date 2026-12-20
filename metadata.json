@@ -1,6 +1,6 @@
 {
-  "name": "EduSync AI",
-  "description": "Smart Teacher & Student Workload Management System with AI-driven analytics, attendance tracking, marks, assignments, study materials, and risk prediction.",
+  "name": "CampusCore",
+  "description": "CampusCore is an academic management platform for student records, attendance, marks, assignments, study materials, reporting, and AI-assisted academic insights.",
   "requestFramePermissions": ["camera", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

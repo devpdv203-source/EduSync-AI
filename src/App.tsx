@@ -29,6 +29,8 @@ import { StudentPersonalStorage } from "./components/student/StudentPersonalStor
 
 // Admin Views
 import { UserManagementView } from "./components/admin/UserManagementView";
+import { StudentPromotionPanel } from "./components/admin/StudentPromotionPanel";
+import { AcademicManagementView } from "./components/admin/AcademicManagementView";
 
 // Shared Views
 import { AnnouncementsView } from "./components/shared/AnnouncementsView";
@@ -92,6 +94,11 @@ const MainAppContent: React.FC = () => {
       case "dashboard":
         return role === "student" ? (
           <StudentDashboard onNavigateTab={setActiveTab} />
+        ) : role === "admin" ? (
+          <div className="space-y-6">
+            <TeacherDashboard onNavigateTab={setActiveTab} />
+            <AcademicManagementView />
+          </div>
         ) : (
           <TeacherDashboard onNavigateTab={setActiveTab} />
         );
@@ -138,7 +145,7 @@ const MainAppContent: React.FC = () => {
         return <AnnouncementsView />;
 
       case "semester_students":
-        return <SemesterStudentManager />;
+        return <><SemesterStudentManager /><StudentPromotionPanel /></>;
 
       case "personal_storage":
         return <StudentPersonalStorage />;

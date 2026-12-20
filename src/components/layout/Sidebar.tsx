@@ -128,10 +128,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {(!collapsed || mobileOpen) && (
                 <div className="flex flex-col">
                   <span className="text-base font-black tracking-tight text-slate-900 dark:text-slate-100 leading-tight">
-                    EduSync<span className="text-indigo-600 dark:text-indigo-400"> AI</span>
+                    Campus<span className="text-indigo-600 dark:text-indigo-400">Core</span>
                   </span>
                   <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Workload System
+                    Academic Management
                   </span>
                 </div>
               )}

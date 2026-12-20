@@ -17,6 +17,10 @@ import midExamMarksRoutes from "./backend/routes/midExamMarks.routes";
 import assignmentsRoutes from "./backend/routes/assignments.routes";
 import { isFirebaseAdminConfigured, getFirebaseAdminError } from "./backend/config/firebase";
 import reportsRoutes from "./backend/routes/reports.routes";
+import filesRoutes from "./backend/routes/files.routes";
+import studyMaterialsRoutes from "./backend/routes/studyMaterials.routes";
+import timetableRoutes from "./backend/routes/timetable.routes";
+import studentPromotionRoutes from "./backend/routes/studentPromotion.routes";
 
 dotenv.config();
 
@@ -54,6 +58,11 @@ app.use("/api/marks", marksRoutes);
 app.use("/api/mid-exam-marks", midExamMarksRoutes);
 app.use("/api/assignments", assignmentsRoutes);
 app.use("/api/reports", reportsRoutes);
+app.use("/api/files", filesRoutes);
+app.use("/api/study-materials", studyMaterialsRoutes);
+app.use("/api/timetable", timetableRoutes);
+app.use("/api/student-promotion", studentPromotionRoutes);
+
 
 // Initialize Gemini API client lazily
 let aiClient: GoogleGenAI | null = null;
@@ -73,7 +82,7 @@ function getGenAIClient(): GoogleGenAI | null {
 
 // Health Check
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", service: "EduSync AI Backend", timestamp: new Date().toISOString() });
+  res.json({ status: "ok", service: "CampusCore Backend", timestamp: new Date().toISOString() });
 });
 
 // Mock Server In-Memory User Store for Backend Authorization Verification

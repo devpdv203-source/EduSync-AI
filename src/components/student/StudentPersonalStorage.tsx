@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { HardDrive, Lock, ShieldCheck, UploadCloud, FileText, Download, Plus, Trash2 } from "lucide-react";
+import { uploadPdf, downloadStoredFile } from "../../lib/supabaseFileStorage";
 
 export const StudentPersonalStorage: React.FC = () => {
   const { personalFiles, addPersonalFile, currentUser, students } = useApp();
@@ -15,23 +16,30 @@ export const StudentPersonalStorage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [fileName, setFileName] = useState("");
   const [category, setCategory] = useState<"Notes" | "Certificates" | "Assignments" | "Other">("Notes");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
 
-  const handleUploadFile = (e: React.FormEvent) => {
+  const handleUploadFile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fileName.trim()) return;
-
-    addPersonalFile({
-      studentId: myStudentObj?.id || currentUser.uid,
-      name: fileName,
-      category,
-      size: "2.4 MB",
-      fileUrl: "#",
-      isEncrypted: true
-    });
-
-    setModalOpen(false);
-    setFileName("");
-    alert("Private file stored in Firebase Storage with AES-256 client-side encryption!");
+    if (!selectedFile) { alert("Please choose a PDF file."); return; }
+    setUploading(true);
+    try {
+      const uploaded = await uploadPdf(selectedFile, "personal");
+      addPersonalFile({
+        studentId: myStudentObj?.id || currentUser.uid,
+        name: fileName.trim() || uploaded.fileName,
+        category,
+        size: `${(uploaded.fileSize / (1024 * 1024)).toFixed(2)} MB`,
+        fileUrl: uploaded.storagePath,
+        isEncrypted: false
+      });
+      setModalOpen(false);
+      setFileName("");
+      setSelectedFile(null);
+      alert("PDF uploaded to your private Supabase storage.");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "PDF upload failed.");
+    } finally { setUploading(false); }
   };
 
   return (
@@ -46,7 +54,7 @@ export const StudentPersonalStorage: React.FC = () => {
             </h2>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Store personal notes, course certificates, and project documentation in private encrypted cloud storage.
+            Store personal PDFs, course certificates, and project documentation in private cloud storage.
           </p>
         </div>
 
@@ -55,7 +63,7 @@ export const StudentPersonalStorage: React.FC = () => {
           className="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 flex items-center space-x-2"
         >
           <UploadCloud className="w-4 h-4" />
-          <span>Upload Encrypted File</span>
+          <span>Upload PDF File</span>
         </button>
       </div>
 
@@ -73,7 +81,7 @@ export const StudentPersonalStorage: React.FC = () => {
                 </span>
                 <span className="flex items-center space-x-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                   <Lock className="w-3 h-3" />
-                  <span>AES-256</span>
+                  <span>Private Storage</span>
                 </span>
               </div>
 
@@ -87,7 +95,7 @@ export const StudentPersonalStorage: React.FC = () => {
             <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <span className="text-[10px] text-slate-400">{file.size}</span>
               <button
-                onClick={() => alert("Decrypting and downloading file...")}
+                onClick={() => downloadStoredFile(file.fileUrl, file.name.endsWith(".pdf") ? file.name : `${file.name}.pdf`).catch(err => alert(err.message))}
                 className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-xs font-bold hover:bg-indigo-600 hover:text-white transition-all flex items-center space-x-1"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -108,12 +116,13 @@ export const StudentPersonalStorage: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">File Name</label>
                 <input
                   type="text"
-                  required
                   value={fileName}
                   onChange={e => setFileName(e.target.value)}
-                  placeholder="e.g. AWS_Cloud_Practitioner_Certificate.pdf"
+                  placeholder="Optional display name"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium"
                 />
+                <input type="file" accept="application/pdf,.pdf" required onChange={e => setSelectedFile(e.target.files?.[0] || null)} className="mt-2 w-full text-xs" />
+                <p className="mt-1 text-[10px] text-slate-400">PDF only, maximum 10 MB.</p>
               </div>
 
               <div>
@@ -140,9 +149,10 @@ export const StudentPersonalStorage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                  disabled={uploading}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-60"
                 >
-                  Save Encrypted
+                  {uploading ? "Uploading..." : "Upload PDF"}
                 </button>
               </div>
             </form>

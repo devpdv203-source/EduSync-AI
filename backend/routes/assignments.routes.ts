@@ -164,6 +164,8 @@ router.post("/", verifyFirebaseToken, requireRole("teacher", "admin"), async (re
       maxScore,
       rubric: typeof req.body?.rubric === "string" ? req.body.rubric.trim() : "",
       note: typeof req.body?.note === "string" ? req.body.note.trim() : "",
+      attachmentUrl: typeof req.body?.attachmentUrl === "string" && req.body.attachmentUrl.trim() ? req.body.attachmentUrl.trim() : "",
+      attachmentName: typeof req.body?.attachmentName === "string" && req.body.attachmentName.trim() ? req.body.attachmentName.trim() : "",
       createdBy: req.user!.uid,
       createdAt: now,
     };
@@ -186,7 +188,7 @@ router.patch("/:id", verifyFirebaseToken, requireRole("teacher", "admin"), async
       throw new AssignmentRouteError(403, "You are not authorized to edit this assignment.");
     }
     const updates: Record<string, unknown> = {};
-    const stringFields = ["title", "description", "dueDate", "note", "rubric"];
+    const stringFields = ["title", "description", "dueDate", "note", "rubric", "attachmentUrl", "attachmentName"];
     for (const field of stringFields) {
       if (req.body?.[field] !== undefined) updates[field] = requiredString(req.body[field], field);
     }

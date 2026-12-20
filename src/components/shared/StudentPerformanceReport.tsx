@@ -1,1362 +1,484 @@
-import React, { useState, useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useApp } from "../../context/AppContext";
-import { StudentRecord, SubjectMarks, Assignment, Submission, AttendanceRecord, ReportIssueCategory } from "../../types";
+import { ReportIssueCategory } from "../../types";
 import {
-  Award,
-  BookOpen,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Download,
-  FileSpreadsheet,
-  FileText,
-  GraduationCap,
-  Layers,
-  Printer,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  TrendingDown,
-  TrendingUp,
-  User,
-  AlertTriangle,
-  Zap,
-  ChevronRight,
-  Filter,
-  Sliders,
-  Target,
-  PieChart,
-  Save,
-  MessageSquare,
-  Send,
-  History
+  Activity, AlertCircle, ArrowDownRight, ArrowUpRight, BookOpen, CalendarDays,
+  CheckCircle2, ChevronDown, ClipboardList, Download, FileText, GraduationCap,
+  Printer, RefreshCw, Search, ShieldCheck, Users, X
 } from "lucide-react";
 
-interface StudentPerformanceReportProps {
+const cardClass =
+  "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900";
+const mutedClass = "text-sm text-slate-500 dark:text-slate-400";
+
+const formatPercent = (value: number) =>
+  Number.isFinite(value) ? `${Math.round(value)}%` : "—";
+
+export const StudentPerformanceReport: React.FC<{
   initialStudentId?: string;
   onClose?: () => void;
   isModal?: boolean;
-}
-
-export const StudentPerformanceReport: React.FC<StudentPerformanceReportProps> = ({
-  initialStudentId,
-  onClose,
-  isModal = false
-}) => {
+}> = ({ initialStudentId, onClose, isModal = false }) => {
   const {
-    students,
-    currentUser,
-    role,
-    filteredMarks: marks,
-    midExamMarks,
-    weightConfig,
-    updateWeightConfig,
-    filteredAssignments: assignments,
-    submissions,
-    attendance,
-    filteredSubjects: subjects,
-    semesters,
-    selectedSemesterId,
-    selectedSemester,
-    divisions,
-    getStudentReportMetadata,
-    submitReportIssue,
-    regenerateStudentReport
+    students, currentUser, role, filteredMarks: marks, midExamMarks,
+    filteredAssignments: assignments, submissions, filteredSubjects: subjects,
+    selectedSemesterId, selectedSemester, getStudentReportMetadata,
+    submitReportIssue, regenerateStudentReport
   } = useApp();
 
-  // Report Error Modal state
-  const [showErrorModal, setShowErrorModal] = useState(false);
-  const [errorCategory, setErrorCategory] = useState<ReportIssueCategory>("Incorrect Mid Examination Score");
-  const [errorDescription, setErrorDescription] = useState("");
-  const [submitSuccessMsg, setSubmitSuccessMsg] = useState("");
-  const [submitErrorMsg, setSubmitErrorMsg] = useState("");
-
-  const [isSubmittingError, setIsSubmittingError] = useState(false);
-
-  const handleOpenErrorModal = () => {
-    setErrorCategory("Incorrect Mid Examination Score");
-    setErrorDescription("");
-    setSubmitErrorMsg("");
-    setShowErrorModal(true);
-  };
-
-  // Determine current user's student match if student role
-  const loggedInStudent = useMemo(() => {
-    if (role === "student") {
-      return students.find(s => s.uid === currentUser.uid || s.id === currentUser.uid || s.email === currentUser.email) || {
-        id: currentUser.uid,
-        uid: currentUser.uid,
-        name: currentUser.name,
-        enrollmentNo: currentUser.enrollmentNo || "EN2026-CS-042",
-        email: currentUser.email,
-        divisionId: currentUser.divisionId || "div_a",
-        divisionName: currentUser.divisionName || "Div A - CS",
-        overallAttendance: 85,
-        gpa: 3.5,
-        riskCategory: "Low" as const,
-        status: "Active" as const
-      };
-    }
-    return null;
-  }, [role, currentUser, students]);
-
-  // Selected student state (for teacher / admin, or forced for student)
-  const [selectedStudentId, setSelectedStudentId] = useState<string>(() => {
-    if (role === "student" && loggedInStudent) {
-      return loggedInStudent.id;
-    }
-    if (initialStudentId) {
-      return initialStudentId;
-    }
-    return students[0]?.id || "stu_1";
-  });
-
-  React.useEffect(() => {
-    if (role === "student" && loggedInStudent) {
-      setSelectedStudentId(loggedInStudent.id);
-    } else if (initialStudentId) {
-      setSelectedStudentId(initialStudentId);
-    } else if (students.length > 0 && (!selectedStudentId || !students.some(s => s.id === selectedStudentId))) {
-      setSelectedStudentId(students[0]?.id || "stu_1");
-    }
-  }, [initialStudentId, selectedSemesterId, students, role, loggedInStudent?.id]);
-
-  const [searchFilter, setSearchFilter] = useState("");
-  const [reportGenTimestamp, setReportGenTimestamp] = useState<string>(() =>
-    new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+  const isStudent = role === "student";
+  const ownStudent = useMemo(
+    () => students.find((s) =>
+      s.uid === currentUser?.uid ||
+      s.id === currentUser?.uid ||
+      s.email?.toLowerCase() === currentUser?.email?.toLowerCase()
+    ),
+    [students, currentUser]
   );
-  const [isRegenerating, setIsRegenerating] = useState(false);
 
-  // Active student object
-  const activeStudent: StudentRecord = useMemo(() => {
-    if (role === "student" && loggedInStudent) {
-      return loggedInStudent;
-    }
-    return students.find(s => s.id === selectedStudentId) || students[0] || {
-      id: currentUser?.uid || "stu_1",
-      uid: currentUser?.uid || "stu_1",
-      name: currentUser?.name || "Alex Morgan",
-      email: currentUser?.email || "alex.morgan@edusync.edu",
-      enrollmentNo: "2026-CS-001",
-      divisionId: "div_a",
-      divisionName: "Div A - CS",
-      overallAttendance: 85,
-      gpa: 3.8,
-      riskCategory: "Low",
-      status: "Active"
-    };
-  }, [role, loggedInStudent, selectedStudentId, students, currentUser]);
+  const [selectedStudentId, setSelectedStudentId] = useState(
+    initialStudentId || ownStudent?.id || students[0]?.id || ""
+  );
+  const [search, setSearch] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [showIssue, setShowIssue] = useState(false);
+  const [issueCategory, setIssueCategory] = useState<ReportIssueCategory>(
+    "Incorrect Mid Examination Score"
+  );
+  const [issueDescription, setIssueDescription] = useState("");
+  const [issueMessage, setIssueMessage] = useState("");
+  const [issueError, setIssueError] = useState("");
+  const [submittingIssue, setSubmittingIssue] = useState(false);
 
-  const reportMeta = getStudentReportMetadata(activeStudent?.id || "stu_1");
+  const activeStudent = isStudent
+    ? ownStudent
+    : (students.find((s) => s.id === selectedStudentId || s.uid === selectedStudentId) || students[0]);
 
- const handleSubmitErrorNotification = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitErrorMsg("");
-
-    if (!errorDescription.trim()) {
-      setSubmitErrorMsg("Please provide a detailed explanation of the error.");
-      return;
-    }
-
-    if (isSubmittingError) return;
-    setIsSubmittingError(true);
-
-    try {
-      const res = await submitReportIssue({
-        studentId: activeStudent?.id || "stu_1",
-        studentName: activeStudent?.name || "Student",
-        studentEnrollmentNo: activeStudent?.enrollmentNo || "N/A",
-        divisionId: activeStudent?.divisionId || "div_a",
-        reportId: reportMeta.reportId,
-        reportVersion: reportMeta.version,
-        category: errorCategory,
-        description: errorDescription.trim()
-      });
-
-      if (res.success) {
-        setSubmitSuccessMsg(`Report error notification submitted successfully! (Ticket ID: #${res.issueId.slice(-6)}). Assigned to Teacher & Administrator.`);
-        // Reset form state so next opening starts completely fresh
-        setErrorCategory("Incorrect Mid Examination Score");
-        setErrorDescription("");
-        setSubmitErrorMsg("");
-        // Automatically close modal immediately after successful submission
-        setShowErrorModal(false);
-        setIsSubmittingError(false);
-      } else {
-        setSubmitErrorMsg(res.message || "Failed to submit error report. Please try again.");
-        setIsSubmittingError(false);
-      }
-    } catch (err) {
-      console.error(err);
-      setSubmitErrorMsg("An unexpected error occurred while submitting your ticket.");
-      setIsSubmittingError(false);
-    }
-  };
-
-  // Filter students dropdown list for admin/teacher
-  const searchableStudents = useMemo(() => {
-    if (!searchFilter.trim()) return students;
-    const q = searchFilter.toLowerCase();
-    return students.filter(s =>
-      s.name.toLowerCase().includes(q) ||
-      s.enrollmentNo.toLowerCase().includes(q) ||
-      s.divisionName.toLowerCase().includes(q)
+  const visibleStudents = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return students;
+    return students.filter((s) =>
+      `${s.name} ${s.enrollmentNo} ${s.divisionName}`.toLowerCase().includes(query)
     );
-  }, [students, searchFilter]);
+  }, [students, search]);
 
-  // ==========================================
-  // CALCULATED ACADEMIC PERFORMANCE DATA
-  // ==========================================
-
-  // 1. Subject Marks Calculation
-  const studentSubjectMarks: SubjectMarks[] = useMemo(() => {
+  const studentMarks = useMemo(() => {
     if (!activeStudent) return [];
-    return marks.filter(m => m.studentId === activeStudent.id || m.studentId === activeStudent.uid);
+    return marks.filter((m) =>
+      m.studentId === activeStudent.id || m.studentId === activeStudent.uid
+    );
   }, [marks, activeStudent]);
 
-  const academicAvgScore = useMemo(() => {
-    if (studentSubjectMarks.length > 0) {
-      const sum = studentSubjectMarks.reduce((acc, curr) => acc + curr.total, 0);
-      return Math.round((sum / studentSubjectMarks.length) * 10) / 10;
-    }
-    // Fallback based on recorded GPA if specific subject marks aren't present
-    return Math.round(((activeStudent?.gpa || 3.0) / 4.0) * 100);
-  }, [studentSubjectMarks, activeStudent]);
+  const studentMidMarks = useMemo(() => {
+    if (!activeStudent) return [];
+    return midExamMarks.filter((m) =>
+      (m.studentId === activeStudent.id || m.studentId === activeStudent.uid) &&
+      subjects.some((subject) => subject.id === m.subjectId)
+    );
+  }, [midExamMarks, activeStudent, subjects]);
 
-  // 2. Assignment & Activity Calculation
   const studentAssignments = useMemo(() => {
     if (!activeStudent) return [];
-    return assignments.filter(a => a.divisionId === activeStudent.divisionId || a.divisionId === "div_a");
+    return assignments.filter((a) => a.divisionId === activeStudent.divisionId);
   }, [assignments, activeStudent]);
 
   const studentSubmissions = useMemo(() => {
     if (!activeStudent) return [];
-    return submissions.filter(s => s.studentId === activeStudent.id || s.studentId === activeStudent.uid);
+    return submissions.filter((s) =>
+      s.studentId === activeStudent.id || s.studentId === activeStudent.uid
+    );
   }, [submissions, activeStudent]);
 
-  const totalAssigned = Math.max(studentAssignments.length, 3);
-  const totalCompleted = studentSubmissions.length;
-  const totalPending = Math.max(0, totalAssigned - totalCompleted);
-  const evaluatedSubmissions = studentSubmissions.filter(s => s.status === "evaluated");
+  const evaluatedSubmissions = studentSubmissions.filter((s) => s.status === "evaluated");
+  const averageMarks = studentMarks.length
+    ? Math.round(studentMarks.reduce((sum, item) => sum + Number(item.total || 0), 0) / studentMarks.length)
+    : null;
+  const midMax = studentMidMarks.reduce((sum, item) => sum + Number(item.maxScore || 0), 0);
+  const midScored = studentMidMarks.reduce((sum, item) => sum + Number(item.score || 0), 0);
+  const midPercent = midMax > 0 ? Math.round((midScored / midMax) * 100) : null;
+  const attendancePercent = Number.isFinite(Number(activeStudent?.overallAttendance))
+    ? Number(activeStudent?.overallAttendance)
+    : null;
+  const completion = studentAssignments.length
+    ? Math.round((Math.min(studentSubmissions.length, studentAssignments.length) / studentAssignments.length) * 100)
+    : null;
+  const reportMeta = activeStudent ? getStudentReportMetadata(activeStudent.id) : null;
 
-  const assignmentCompletionRate = Math.round((totalCompleted / totalAssigned) * 100);
-
-  const averageAssignmentGradePercent = useMemo(() => {
-    if (evaluatedSubmissions.length > 0) {
-      const totalPct = evaluatedSubmissions.reduce((acc, sub) => {
-        const asgn = studentAssignments.find(a => a.id === sub.assignmentId);
-        const maxScore = asgn ? asgn.maxScore : 100;
-        return acc + ((sub.grade || 80) / maxScore) * 100;
-      }, 0);
-      return Math.round(totalPct / evaluatedSubmissions.length);
+  const handleRefresh = async () => {
+    if (!activeStudent || !selectedSemesterId || refreshing) return;
+    setRefreshing(true);
+    try {
+      await regenerateStudentReport(activeStudent.id, "Report refreshed from the selected semester's recorded data.");
+    } catch {
+      // The context reports the failure through its notification system.
+    } finally {
+      setRefreshing(false);
     }
-    return Math.min(100, Math.round(academicAvgScore * 0.95));
-  }, [evaluatedSubmissions, studentAssignments, academicAvgScore]);
-
-  // 3. Class Activities & Attendance Calculation
-  const studentAttendanceRecords = useMemo(() => {
-    if (!activeStudent) return [];
-    return attendance.filter(a => a.divisionId === activeStudent.divisionId || a.divisionId === "div_a");
-  }, [attendance, activeStudent]);
-
-  const totalLecturesCount = Math.max(studentAttendanceRecords.length, 10);
-  const activeAttendance = activeStudent?.overallAttendance ?? 80;
-  const attendedLecturesCount = Math.round((totalLecturesCount * activeAttendance) / 100);
-  const missedLecturesCount = Math.max(0, totalLecturesCount - attendedLecturesCount);
-
-  const participationEngagementScore = Math.min(
-    100,
-    Math.round(activeAttendance * 0.8 + (totalCompleted / totalAssigned) * 20)
-  );
-
-  // 4. Mid Examination Metrics & Subject-Wise Analysis
-  const studentMidExamMarks = useMemo(() => {
-    if (!activeStudent) return [];
-    return midExamMarks.filter(m =>
-      (m.studentId === activeStudent.id || m.studentId === activeStudent.uid) &&
-      subjects.some(s => s.id === m.subjectId)
-    );
-  }, [midExamMarks, activeStudent, subjects]);
-
-  const midExamMetrics = useMemo(() => {
-    const list = studentMidExamMarks.length > 0
-      ? studentMidExamMarks
-      : subjects.map(s => {
-          const studentGpa = activeStudent?.gpa ?? 3.0;
-          const estScore = Math.min(30, Math.max(12, Math.round(studentGpa * 6.8)));
-          return {
-            id: `est_${s.id}`,
-            studentId: activeStudent?.id || "stu_1",
-            subjectId: s.id,
-            subjectName: s.name,
-            score: estScore,
-            maxScore: 30,
-            examDate: "2026-07-15",
-            academicPeriod: "Semester V Mid-Exam",
-            updatedAt: "2026-07-16"
-          };
-        });
-
-    const totalPossible = list.reduce((acc, m) => acc + (m.maxScore || 30), 0);
-    const totalAchieved = list.reduce((acc, m) => acc + m.score, 0);
-    const avgPercentage = totalPossible > 0 ? Math.round((totalAchieved / totalPossible) * 100) : 0;
-    const avgScore = list.length > 0 ? Math.round((totalAchieved / list.length) * 10) / 10 : 0;
-
-    const sorted = [...list].sort((a, b) => (b.score / (b.maxScore || 30)) - (a.score / (a.maxScore || 30)));
-    const highestSubject = sorted[0] || null;
-    const lowestSubject = sorted[sorted.length - 1] || null;
-
-    return {
-      list,
-      totalAchieved,
-      totalPossible,
-      avgPercentage,
-      avgScore,
-      highestSubject,
-      lowestSubject
-    };
-  }, [studentMidExamMarks, subjects, activeStudent]);
-
-  // Previous Internal Assessment Average Percentage
-  const internalAvgPercent = useMemo(() => {
-    if (studentSubjectMarks.length > 0) {
-      const sumInternal = studentSubjectMarks.reduce((acc, m) => acc + m.internal, 0);
-      return Math.round((sumInternal / (studentSubjectMarks.length * 20)) * 100);
-    }
-    return Math.min(100, Math.round(midExamMetrics.avgPercentage * 0.95));
-  }, [studentSubjectMarks, midExamMetrics.avgPercentage]);
-
-  // 5. Configurable Overall Performance Calculation
-  // Considers: Mid Exam (configurable %), Assignments (%), Class Activities (%), Other/Term-End (%)
-  const overallPerformanceScore = useMemo(() => {
-    const midPart = (midExamMetrics.avgPercentage * weightConfig.midExamWeight) / 100;
-    const asgnPart = (averageAssignmentGradePercent * weightConfig.assignmentWeight) / 100;
-    const activityPart = ((activeStudent?.overallAttendance ?? 80) * weightConfig.classActivityWeight) / 100;
-    const otherPart = (academicAvgScore * weightConfig.otherAssessmentsWeight) / 100;
-
-    return Math.round(midPart + asgnPart + activityPart + otherPart);
-  }, [midExamMetrics.avgPercentage, averageAssignmentGradePercent, activeStudent, academicAvgScore, weightConfig]);
-
-  // 6. Performance Trend Analysis: Previous Internal -> Mid Examination -> Current Overall
-  const performanceTrend = useMemo(() => {
-    const diff = overallPerformanceScore - internalAvgPercent;
-    if (diff >= 3) {
-      return {
-        status: "Improving",
-        badgeBg: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-300",
-        color: "text-emerald-600 dark:text-emerald-400",
-        icon: TrendingUp,
-        summary: `Performance is improving (+${diff}% growth from previous internal assessments to Mid Exam & overall).`
-      };
-    } else if (diff <= -3) {
-      return {
-        status: "Declining",
-        badgeBg: "bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-300",
-        color: "text-rose-600 dark:text-rose-400",
-        icon: TrendingDown,
-        summary: `Performance has dipped by ${Math.abs(diff)}% since previous internal assessment. Mid Exam scores require review.`
-      };
-    } else {
-      return {
-        status: "Stable",
-        badgeBg: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 border-indigo-300",
-        color: "text-indigo-600 dark:text-indigo-400",
-        icon: CheckCircle2,
-        summary: "Performance is stable and consistent across assessment milestones."
-      };
-    }
-  }, [overallPerformanceScore, internalAvgPercent]);
-
-  // Classification Category
-  const performanceCategory = useMemo(() => {
-    if (overallPerformanceScore >= 85) {
-      return {
-        title: "Excellent (Distinction)",
-        badgeBg: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-300",
-        color: "text-emerald-600 dark:text-emerald-400",
-        ringColor: "stroke-emerald-500",
-        description: "Exceeds academic benchmarks across Mid Examination, assignments, and class participation."
-      };
-    }
-    if (overallPerformanceScore >= 70) {
-      return {
-        title: "Good (First Class)",
-        badgeBg: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 border-indigo-300",
-        color: "text-indigo-600 dark:text-indigo-400",
-        ringColor: "stroke-indigo-500",
-        description: "Solid overall academic standing meeting course requirements with reliable Mid Exam results."
-      };
-    }
-    if (overallPerformanceScore >= 50) {
-      return {
-        title: "Satisfactory (Pass Standard)",
-        badgeBg: "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-300",
-        color: "text-amber-600 dark:text-amber-400",
-        ringColor: "stroke-amber-500",
-        description: "Meets basic minimum criteria, but requires focused revision on low-scoring Mid Examination subjects."
-      };
-    }
-    return {
-      title: "Needs Improvement (At Academic Risk)",
-      badgeBg: "bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-300",
-      color: "text-rose-600 dark:text-rose-400",
-      ringColor: "stroke-rose-500",
-      description: "Critical academic risk flagged due to low Mid Examination marks or low attendance."
-    };
-  }, [overallPerformanceScore]);
-
-  // 7. Data-Driven Analysis & Observations
-  const analysisPoints = useMemo(() => {
-    const strengths: string[] = [];
-    const improvements: string[] = [];
-    const recommendations: string[] = [];
-
-    // Mid Examination Data Observations
-    if (midExamMetrics.highestSubject) {
-      const topPct = Math.round((midExamMetrics.highestSubject.score / (midExamMetrics.highestSubject.maxScore || 30)) * 100);
-      if (topPct >= 80) {
-        strengths.push(`Strong Mid Examination performance in ${midExamMetrics.highestSubject.subjectName} (${midExamMetrics.highestSubject.score}/${midExamMetrics.highestSubject.maxScore || 30} - ${topPct}%).`);
-      }
-    }
-
-    if (midExamMetrics.lowestSubject) {
-      const lowPct = Math.round((midExamMetrics.lowestSubject.score / (midExamMetrics.lowestSubject.maxScore || 30)) * 100);
-      if (lowPct < 70) {
-        improvements.push(`Comparatively lower Mid Examination score in ${midExamMetrics.lowestSubject.subjectName} (${midExamMetrics.lowestSubject.score}/${midExamMetrics.lowestSubject.maxScore || 30} - ${lowPct}%).`);
-        recommendations.push(`Focus on ${midExamMetrics.lowestSubject.subjectName} where Mid Exam performance was ${lowPct}%, and request additional guidance or tutorial notes.`);
-      }
-    }
-
-    // Overall Mid Exam Observation
-    if (midExamMetrics.avgPercentage >= 80) {
-      strengths.push(`High overall Mid Examination average score of ${midExamMetrics.avgScore}/30 (${midExamMetrics.avgPercentage}%).`);
-    } else if (midExamMetrics.avgPercentage < 60) {
-      improvements.push(`Overall Mid Examination average is ${midExamMetrics.avgPercentage}%, indicating foundational concept gaps across modules.`);
-      recommendations.push("Attend remedial study workshops to prepare for term-end examinations.");
-    }
-
-    // Evaluate Academic Term End / Internal Marks
-    if (studentSubjectMarks.length > 0) {
-      const topSubject = [...studentSubjectMarks].sort((a, b) => b.total - a.total)[0];
-      const lowestSubject = [...studentSubjectMarks].sort((a, b) => a.total - b.total)[0];
-
-      if (topSubject && topSubject.total >= 80) {
-        strengths.push(`Consistent term-end performance in ${topSubject.subjectName} (${topSubject.total}/100, Grade ${topSubject.grade}).`);
-      }
-      if (lowestSubject && lowestSubject.total < 70) {
-        improvements.push(`Underperforming in ${lowestSubject.subjectName} total score (${lowestSubject.total}/100).`);
-      }
-    }
-
-    // Evaluate Attendance
-    const attVal = activeStudent?.overallAttendance ?? 80;
-    if (attVal >= 90) {
-      strengths.push(`Exceptional lecture attendance at ${attVal}%, maximizing class activity contribution.`);
-    } else if (attVal < 75) {
-      improvements.push(`Attendance at ${attVal}% is below the mandatory 75% cutoff.`);
-      recommendations.push("CRITICAL: Attend all upcoming lectures without fail to meet mandatory attendance criteria.");
-    }
-
-    // Evaluate Coursework
-    if (assignmentCompletionRate >= 80) {
-      strengths.push(`Reliable coursework submission discipline (${assignmentCompletionRate}% tasks completed on time).`);
-    } else {
-      improvements.push(`${totalPending} coursework task(s) remain pending.`);
-      recommendations.push("Submit pending assignments to boost overall evaluation marks.");
-    }
-
-    return { strengths, improvements, recommendations };
-  }, [midExamMetrics, studentSubjectMarks, activeStudent, assignmentCompletionRate, totalPending]);
-
-  const [showWeightModal, setShowWeightModal] = useState(false);
-  const [editWeights, setEditWeights] = useState({ ...weightConfig });
-
-  // Handlers
-  const handleRegenerateReport = () => {
-    setIsRegenerating(true);
-    setTimeout(() => {
-      setReportGenTimestamp(new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }));
-      setIsRegenerating(false);
-    }, 600);
   };
 
-  
-const handlePrintReport = () => {
-  window.print();
-};
-
-
-  const handleSaveWeights = (e: React.FormEvent) => {
-    e.preventDefault();
-    const sum = editWeights.midExamWeight + editWeights.assignmentWeight + editWeights.classActivityWeight + editWeights.otherAssessmentsWeight;
-    if (sum !== 100) {
-      alert(`Weights must sum to 100%. Current sum: ${sum}%`);
+  const handleSubmitIssue = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setIssueError("");
+    setIssueMessage("");
+    if (!activeStudent) {
+      setIssueError("Student record is not available.");
       return;
     }
-    updateWeightConfig(editWeights);
-    setShowWeightModal(false);
+    if (!issueDescription.trim()) {
+      setIssueError("Please describe the information that needs to be reviewed.");
+      return;
+    }
+    setSubmittingIssue(true);
+    try {
+      const result = await submitReportIssue({
+        studentId: activeStudent.id,
+        studentName: activeStudent.name,
+        studentEnrollmentNo: activeStudent.enrollmentNo,
+        divisionId: activeStudent.divisionId,
+        reportId: reportMeta?.reportId,
+        reportVersion: reportMeta?.version,
+        category: issueCategory,
+        description: issueDescription.trim()
+      });
+      if (result.success) {
+        setIssueMessage(`Issue submitted successfully${result.issueId ? ` (Ticket #${result.issueId.slice(-6)})` : ""}.`);
+        setIssueDescription("");
+        setShowIssue(false);
+      } else {
+        setIssueError(result.message || "Could not submit the issue.");
+      }
+    } catch {
+      setIssueError("Something went wrong while submitting the issue.");
+    } finally {
+      setSubmittingIssue(false);
+    }
   };
 
-  // Security Check: If a student attempts to explicitly request another student's report ID/student ID
-  const isAccessDeniedForStudent = useMemo(() => {
-    if (role === "student" && initialStudentId && loggedInStudent) {
-      if (initialStudentId !== loggedInStudent.id && initialStudentId !== loggedInStudent.uid) {
-        return true;
-      }
-    }
-    return false;
-  }, [role, initialStudentId, loggedInStudent]);
+  const handlePrint = () => window.print();
+
+  if (!selectedSemesterId) {
+    return (
+      <div className={`${cardClass} text-center`}>
+        <CalendarDays className="mx-auto mb-3 h-8 w-8 text-indigo-500" />
+        <h2 className="text-lg font-bold text-slate-900 dark:text-white">Select a semester</h2>
+        <p className={`${mutedClass} mt-1`}>Choose an academic semester to view its report data.</p>
+      </div>
+    );
+  }
 
   if (!activeStudent) {
     return (
-      <div className="p-8 text-center bg-slate-50 dark:bg-slate-900/60 rounded-3xl border border-slate-200/80 dark:border-slate-800 max-w-xl mx-auto my-12 space-y-3 shadow-xs">
-        <GraduationCap className="w-12 h-12 text-slate-400 mx-auto" />
-        <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">No Student Records Selected</h3>
-        <p className="text-xs text-slate-500">There are no student profiles available in the current active semester filter.</p>
+      <div className={`${cardClass} py-12 text-center`}>
+        <Users className="mx-auto mb-3 h-9 w-9 text-slate-400" />
+        <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+          {isStudent ? "Student record not available" : "Choose a student"}
+        </h2>
+        <p className={`${mutedClass} mx-auto mt-2 max-w-lg`}>
+          {isStudent
+            ? "We couldn't match your signed-in account to a student record. No sample identity or estimated grades are shown. Please contact your administrator."
+            : "Select a student from the list to open their academic report."}
+        </p>
+        {!isStudent && students.length > 0 && (
+          <select
+            value={selectedStudentId}
+            onChange={(event) => setSelectedStudentId(event.target.value)}
+            className="mt-5 w-full max-w-sm rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          >
+            <option value="">Select student…</option>
+            {students.map((student) => (
+              <option key={student.id} value={student.id}>
+                {student.name} · {student.enrollmentNo}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
     );
   }
 
-  if (isAccessDeniedForStudent) {
-    return (
-      <div className="p-8 text-center bg-rose-50 dark:bg-rose-950/40 rounded-3xl border border-rose-200 dark:border-rose-900/50 max-w-2xl mx-auto my-12 space-y-4 shadow-xl">
-        <ShieldCheck className="w-16 h-16 text-rose-600 dark:text-rose-400 mx-auto" />
-        <div>
-          <h2 className="text-xl font-bold text-rose-950 dark:text-rose-100">
-            403 - Access Forbidden
-          </h2>
-          <p className="text-xs text-rose-800 dark:text-rose-300 mt-2 max-w-md mx-auto leading-relaxed">
-            Your active session role (<strong>STUDENT</strong>) does not have authorization to view or download another student's performance report. You are restricted to your own student performance report.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const kpis = [
+    { label: "Overall marks average", value: averageMarks === null ? "No data" : `${averageMarks}/100`, icon: Activity, note: `${studentMarks.length} recorded subject result(s)` },
+    { label: "Mid-exam performance", value: midPercent === null ? "No data" : formatPercent(midPercent), icon: BookOpen, note: `${studentMidMarks.length} recorded exam result(s)` },
+    { label: "Attendance", value: attendancePercent === null ? "No data" : formatPercent(attendancePercent), icon: CalendarDays, note: "From student record" },
+    { label: "Assignment completion", value: completion === null ? "No data" : formatPercent(completion), icon: ClipboardList, note: `${studentSubmissions.length} submission(s) recorded` }
+  ];
 
   return (
-    <div className={`space-y-6 ${isModal ? "p-2" : ""}`}>
-      {/* Top Header & Actions Bar (Hidden during Print) */}
-      <div className="print:hidden p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-2 text-indigo-600 dark:text-indigo-400">
-            <GraduationCap className="w-6 h-6" />
-            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-              Automated Student Academic Performance Report
-            </h2>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Data-driven performance evaluation compiled dynamically from recorded Mid Examination scores, assignment submissions, and lecture attendance.
-          </p>
-        </div>
+    <div className="space-y-6 text-slate-800 dark:text-slate-100">
+      <style>{`
+        @media print {
+          body { background: white !important; }
+          .report-no-print { display: none !important; }
+          .report-print-card { break-inside: avoid; box-shadow: none !important; }
+          .report-print-root { color: #0f172a !important; }
+        }
+      `}</style>
 
-        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-          {(role === "teacher" || role === "admin") && (
-            <>
-              <button
-                onClick={() => {
-                  setEditWeights({ ...weightConfig });
-                  setShowWeightModal(true);
-                }}
-                className="px-3.5 py-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/90 text-xs font-bold transition-all flex items-center space-x-1.5 border border-indigo-200/80 dark:border-indigo-900"
-              >
-                <Sliders className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span>Configure Weights ({weightConfig.midExamWeight}% Mid)</span>
-              </button>
-
-              <button
-                onClick={handleRegenerateReport}
-                disabled={isRegenerating}
-                className="px-3.5 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 text-xs font-bold transition-all flex items-center space-x-1.5"
-              >
-                <RefreshCw className={`w-4 h-4 ${isRegenerating ? "animate-spin text-indigo-600" : ""}`} />
-                <span>Regenerate Data</span>
-              </button>
-            </>
-          )}
-
-          {role === "student" && (
-            <button
-              onClick={handleOpenErrorModal}
-              className="px-3.5 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/90 text-xs font-bold transition-all flex items-center space-x-1.5 border border-rose-200/80 dark:border-rose-900"
-            >
-              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-              <span>Report an Error</span>
-            </button>
-          )}
-
-          <button
-            onClick={handlePrintReport}
-            className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 flex items-center space-x-2"
-          >
-            <Download className="w-4 h-4" />
-            <span>Download Report</span>
-          </button>
-
-          {onClose && (
-            <button
-              onClick={onClose}
-              className="px-3 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-200"
-            >
-              Close
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Success Notification Banner for Student Report */}
-      {submitSuccessMsg && (
-        <div className="print:hidden p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center justify-between shadow-xs">
-          <div className="flex items-center space-x-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{submitSuccessMsg}</span>
-          </div>
-          <button
-            onClick={() => setSubmitSuccessMsg("")}
-            className="text-emerald-600 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-200 text-xs font-bold ml-2 p-1"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Report Error Form Modal - Visible and Available ONLY to Students */}
-      {role === "student" && showErrorModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div className="flex items-center space-x-2 text-rose-600 dark:text-rose-400">
-                <AlertTriangle className="w-5 h-5" />
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Report Error / Incorrect Information
-                </h3>
-              </div>
-              <button
-                onClick={() => {
-                  setShowErrorModal(false);
-                  setSubmitErrorMsg("");
-                }}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Submit a formal correction ticket if any information, attendance, or mark in this report appears inaccurate. Faculty &amp; Administrators will review the source data.
-            </p>
-
-            {submitErrorMsg && (
-              <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/80 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center space-x-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                <span>{submitErrorMsg}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitErrorNotification} className="space-y-4 text-xs">
-              {/* Auto-populated details */}
-              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 text-[11px]">
-                <div>
-                  <span className="text-slate-400 block font-medium">Student Name:</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200">{activeStudent?.name || "N/A"}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block font-medium">Enrollment No:</span>
-                  <span className="font-bold text-indigo-600 dark:text-indigo-400">{activeStudent?.enrollmentNo || "N/A"}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block font-medium">Linked Report ID:</span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{reportMeta.reportId}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block font-medium">Report Version:</span>
-                  <span className="font-bold text-emerald-600">Version {reportMeta.version}</span>
-                </div>
-              </div>
-
-              {/* Category select */}
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Error Category *
-                </label>
-                <select
-                  value={errorCategory}
-                  onChange={e => setErrorCategory(e.target.value as ReportIssueCategory)}
-                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
-                >
-                  <option value="Incorrect Mid Examination Score">Incorrect Mid Examination Score</option>
-                  <option value="Incorrect Attendance">Incorrect Attendance</option>
-                  <option value="Incorrect Assignment/Activity Score">Incorrect Assignment/Activity Score</option>
-                  <option value="Incorrect Student Information">Incorrect Student Information</option>
-                  <option value="Incorrect Performance Calculation">Incorrect Performance Calculation</option>
-                  <option value="Report Generation Error">Report Generation Error</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-
-              {/* Description textarea */}
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Detailed Explanation *
-                </label>
-                <textarea
-                  rows={4}
-                  value={errorDescription}
-                  onChange={e => setErrorDescription(e.target.value)}
-                  placeholder='Example: "My Database Management mid-examination score is displayed as 21, but I received 25 marks on my answer script."'
-                  className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
-                />
-              </div>
-
-              <div className="flex justify-end space-x-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowErrorModal(false);
-                    setSubmitErrorMsg("");
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold hover:bg-slate-200"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingError}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold flex items-center space-x-1.5 shadow-md shadow-rose-600/20"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>{isSubmittingError ? "Submitting Ticket..." : "Submit Error Notification"}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Admin Weight Config Modal */}
-      {showWeightModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div className="flex items-center space-x-2 text-indigo-600 dark:text-indigo-400">
-                <Sliders className="w-5 h-5" />
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Performance Evaluation Weight Config
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowWeightModal(false)}
-                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Configure the percentage weights used to compute the student overall academic performance report. Total sum must equal 100%.
-            </p>
-
-            <form onSubmit={handleSaveWeights} className="space-y-4 text-xs">
-              <div>
-                <div className="flex justify-between font-bold mb-1">
-                  <span className="text-slate-700 dark:text-slate-300">Mid Examination Weight</span>
-                  <span className="text-indigo-600 dark:text-indigo-400">{editWeights.midExamWeight}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="5"
-                  value={editWeights.midExamWeight}
-                  onChange={e => setEditWeights({ ...editWeights, midExamWeight: parseInt(e.target.value) || 0 })}
-                  className="w-full accent-indigo-600"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between font-bold mb-1">
-                  <span className="text-slate-700 dark:text-slate-300">Assignment Coursework Weight</span>
-                  <span className="text-emerald-600 dark:text-emerald-400">{editWeights.assignmentWeight}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="5"
-                  value={editWeights.assignmentWeight}
-                  onChange={e => setEditWeights({ ...editWeights, assignmentWeight: parseInt(e.target.value) || 0 })}
-                  className="w-full accent-emerald-600"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between font-bold mb-1">
-                  <span className="text-slate-700 dark:text-slate-300">Classroom Activity & Attendance Weight</span>
-                  <span className="text-amber-600 dark:text-amber-400">{editWeights.classActivityWeight}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="5"
-                  value={editWeights.classActivityWeight}
-                  onChange={e => setEditWeights({ ...editWeights, classActivityWeight: parseInt(e.target.value) || 0 })}
-                  className="w-full accent-amber-600"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between font-bold mb-1">
-                  <span className="text-slate-700 dark:text-slate-300">Term-End / Other Assessments Weight</span>
-                  <span className="text-blue-600 dark:text-blue-400">{editWeights.otherAssessmentsWeight}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="5"
-                  value={editWeights.otherAssessmentsWeight}
-                  onChange={e => setEditWeights({ ...editWeights, otherAssessmentsWeight: parseInt(e.target.value) || 0 })}
-                  className="w-full accent-blue-600"
-                />
-              </div>
-
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex justify-between items-center font-bold">
-                <span className="text-slate-600 dark:text-slate-400">Total Configured Weight:</span>
-                <span className={`font-mono text-sm ${
-                  editWeights.midExamWeight + editWeights.assignmentWeight + editWeights.classActivityWeight + editWeights.otherAssessmentsWeight === 100
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-rose-600 dark:text-rose-400"
-                }`}>
-                  {editWeights.midExamWeight + editWeights.assignmentWeight + editWeights.classActivityWeight + editWeights.otherAssessmentsWeight}%
-                </span>
-              </div>
-
-              <div className="flex justify-end space-x-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowWeightModal(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold hover:bg-slate-200"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 flex items-center space-x-1.5 shadow-md shadow-indigo-600/20"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>Save Configuration</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Student Selector Bar for Teacher / Admin (Hidden during Print) */}
-      {(role === "admin" || role === "teacher") && (
-        <div className="print:hidden p-4 rounded-3xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center justify-between gap-3">
-          <div className="flex items-center space-x-2 text-slate-700 dark:text-slate-300 text-xs font-bold">
-            <User className="w-4 h-4 text-indigo-500" />
-            <span>Target Student Selection ({role.toUpperCase()} View):</span>
-          </div>
-
-          <div className="flex items-center space-x-3 w-full md:w-auto">
-            <div className="relative w-full md:w-72">
-              <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search student or enrollment..."
-                value={searchFilter}
-                onChange={e => setSearchFilter(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
-              />
-            </div>
-
-            <select
-              value={selectedStudentId}
-              onChange={e => setSelectedStudentId(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-indigo-600 dark:text-indigo-400 focus:outline-none"
-            >
-              {searchableStudents.map(s => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.enrollmentNo}) - {s.divisionName}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* PRINTABLE OFFICIAL REPORT CANVAS                                          */}
-      {/* ========================================================================= */}
-      <div id="printable-report-card" className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md space-y-8 print:p-0 print:border-none print:shadow-none print:bg-white print:text-black">
-
-        {/* 1. Official Header & Watermark */}
-        <div className="border-b border-slate-200 dark:border-slate-800 pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center space-x-4">
-            <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-xl font-black shadow-lg shadow-indigo-600/30 print:shadow-none">
-              EDU
+      <header className={`${cardClass} report-print-card overflow-hidden`}>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-4">
+            <div className="rounded-2xl bg-indigo-50 p-3 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
+              <GraduationCap className="h-7 w-7" />
             </div>
             <div>
-              <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
-                EduSync University Institute of Technology
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-600 dark:text-indigo-300">
+                EduSync AI · Academic insights
+              </p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
+                {isStudent ? "My Academic Report" : "Student Performance Report"}
               </h1>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Official Student Academic Performance &amp; Activity Assessment Transcript
-              </p>
-              <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono mt-0.5 flex items-center space-x-2">
-                <span>Report ID: <strong>{reportMeta.reportId}</strong></span>
-                <span>•</span>
-                <span>Version: <strong className="text-emerald-600">v{reportMeta.version}.0</strong></span>
-                <span>•</span>
-                <span>Ref: ES-PERF-{activeStudent?.enrollmentNo || "REG"}-2026</span>
+              <p className={`${mutedClass} mt-1`}>
+                {selectedSemester?.name || "Selected semester"} · Recorded academic data
               </p>
             </div>
           </div>
-
-          <div className="text-right text-xs space-y-0.5">
-            <div className="inline-flex items-center space-x-1 text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950 px-2.5 py-1 rounded-full text-[10px]">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>RBAC Verified &amp; Signed (Version {reportMeta.version})</span>
-            </div>
-            <p className="text-[11px] text-slate-400 block pt-1">
-              Generated: <strong className="text-slate-700 dark:text-slate-300">{reportMeta.lastGeneratedAt || reportGenTimestamp}</strong>
-            </p>
+          <div className="report-no-print flex flex-wrap gap-2">
+            {!isStudent && (
+              <label className="relative">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search students"
+                  className="w-48 rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-950"
+                />
+              </label>
+            )}
+            <button onClick={handleRefresh} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800">
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <button onClick={handlePrint} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+              <Printer className="h-4 w-4" /> Print / Save PDF
+            </button>
+            {onClose && isModal && (
+              <button onClick={onClose} aria-label="Close report" className="rounded-xl border border-slate-200 p-2 dark:border-slate-700"><X className="h-4 w-4" /></button>
+            )}
           </div>
         </div>
 
-        {/* 2. Student Information Section */}
-        <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800/60 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-          <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Student Name</span>
-            <span className="font-extrabold text-slate-900 dark:text-slate-100 text-sm mt-0.5 block">{activeStudent?.name}</span>
-            <span className="text-[10px] text-slate-400 block">{activeStudent?.email}</span>
-          </div>
-
-          <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Enrollment / ID</span>
-            <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs mt-0.5 block">{activeStudent?.enrollmentNo}</span>
-            <span className="text-[10px] text-slate-400 block">Status: Active Student</span>
-          </div>
-
-          <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Division &amp; Department</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200 mt-0.5 block">{activeStudent?.divisionName}</span>
-            <span className="text-[10px] text-slate-400 block">Computer Science &amp; Eng.</span>
-          </div>
-
-          <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Academic Period</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200 mt-0.5 block">Semester V - Fall 2026</span>
-            <span className="text-[10px] text-slate-400 block">Current Cumulative GPA: {activeStudent?.gpa} / 4.0</span>
-          </div>
-        </div>
-
-        {/* 3. Executive Performance Summary Metrics Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {/* Card 1: Overall Rating */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Combined Performance Index</span>
-            <div className="flex items-baseline space-x-2">
-              <span className="text-3xl font-black text-slate-900 dark:text-slate-100">{overallPerformanceScore}%</span>
-              <span className={`text-xs font-bold ${performanceCategory.color}`}>
-                {overallPerformanceScore >= 75 ? "★ High Tier" : "Pass"}
-              </span>
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-              <div className="bg-indigo-600 h-2 rounded-full" style={{ width: `${overallPerformanceScore}%` }} />
-            </div>
-            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${performanceCategory.badgeBg}`}>
-              {performanceCategory.title}
-            </span>
-          </div>
-
-          {/* Card 2: Mid Examination Avg */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Mid Examination Avg</span>
-            <div className="flex items-baseline space-x-2">
-              <span className="text-3xl font-black text-indigo-600 dark:text-indigo-400">{midExamMetrics.avgPercentage}%</span>
-              <span className="text-xs text-slate-400 font-semibold">({weightConfig.midExamWeight}% Weight)</span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Avg Score: <strong className="text-slate-800 dark:text-slate-200 font-mono">{midExamMetrics.avgScore} / 30</strong> across subjects.
-            </p>
-          </div>
-
-          {/* Card 3: Assignment Completion */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Coursework Completion</span>
-            <div className="flex items-baseline space-x-2">
-              <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">{assignmentCompletionRate}%</span>
-              <span className="text-xs text-slate-400 font-semibold">({weightConfig.assignmentWeight}% Weight)</span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {totalCompleted} submitted / {totalPending} pending tasks.
-            </p>
-          </div>
-
-          {/* Card 4: Attendance & Activity */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Lecture Attendance</span>
-            <div className="flex items-baseline space-x-2">
-              <span className={`text-3xl font-black ${(activeStudent?.overallAttendance ?? 80) >= 75 ? "text-slate-900 dark:text-slate-100" : "text-rose-600 dark:text-rose-400"}`}>
-                {activeStudent?.overallAttendance ?? 80}%
-              </span>
-              <span className="text-xs text-slate-400 font-semibold">({weightConfig.classActivityWeight}% Weight)</span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {attendedLecturesCount} attended / {missedLecturesCount} missed.
-            </p>
-          </div>
-        </div>
-
-        {/* Performance Trend Card */}
-        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center justify-between gap-4 text-xs">
-          <div className="flex items-center space-x-3">
-            <div className={`p-2.5 rounded-xl border ${performanceTrend.badgeBg}`}>
-              <performanceTrend.icon className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="font-bold text-slate-900 dark:text-slate-100">Academic Progression Trend:</span>
-                <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${performanceTrend.badgeBg}`}>
-                  {performanceTrend.status}
-                </span>
-              </div>
-              <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                {performanceTrend.summary}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-3 text-slate-700 dark:text-slate-300 font-mono text-[11px] bg-white dark:bg-slate-900 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
-            <div className="text-center">
-              <span className="text-[9px] text-slate-400 uppercase block font-sans font-bold">Previous Internal</span>
-              <span className="font-extrabold">{internalAvgPercent}%</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-            <div className="text-center">
-              <span className="text-[9px] text-indigo-500 uppercase block font-sans font-bold">Mid Exam</span>
-              <span className="font-extrabold text-indigo-600 dark:text-indigo-400">{midExamMetrics.avgPercentage}%</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-            <div className="text-center">
-              <span className="text-[9px] text-emerald-500 uppercase block font-sans font-bold">Current Overall</span>
-              <span className="font-extrabold text-emerald-600 dark:text-emerald-400">{overallPerformanceScore}%</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 4. Dedicated Mid Examination Performance Section */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-            <div className="flex items-center space-x-2 text-slate-900 dark:text-slate-100">
-              <FileText className="w-4 h-4 text-indigo-500" />
-              <h3 className="text-sm font-bold uppercase tracking-wider">1. Mid Examination Scores &amp; Subject Breakdown</h3>
-            </div>
-            <div className="flex items-center space-x-2 text-xs font-semibold">
-              <span className="text-slate-400">Weighted Contribution:</span>
-              <span className="px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-900 font-mono text-[11px] font-bold">
-                {weightConfig.midExamWeight}%
-              </span>
-            </div>
-          </div>
-
-          {/* Mid Exam Summary Metrics Banner */}
-          <div className="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 block text-[10px] font-bold uppercase">Mid Examination Average</span>
-              <div className="flex items-baseline space-x-2 mt-0.5">
-                <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{midExamMetrics.avgPercentage}%</span>
-                <span className="text-slate-500 text-[11px] font-mono">({midExamMetrics.avgScore} / 30 Avg Score)</span>
-              </div>
-            </div>
-
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 block text-[10px] font-bold uppercase">Top Mid Exam Subject</span>
-              <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                {midExamMetrics.highestSubject ? `${midExamMetrics.highestSubject.subjectName}` : "N/A"}
-              </p>
-              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-bold block">
-                {midExamMetrics.highestSubject ? `${midExamMetrics.highestSubject.score}/${midExamMetrics.highestSubject.maxScore || 30} (${Math.round((midExamMetrics.highestSubject.score / (midExamMetrics.highestSubject.maxScore || 30)) * 100)}%)` : ""}
-              </span>
-            </div>
-
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 block text-[10px] font-bold uppercase">Subject Needing Improvement</span>
-              <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                {midExamMetrics.lowestSubject ? `${midExamMetrics.lowestSubject.subjectName}` : "N/A"}
-              </p>
-              <span className="text-[10px] text-amber-600 dark:text-amber-400 font-mono font-bold block">
-                {midExamMetrics.lowestSubject ? `${midExamMetrics.lowestSubject.score}/${midExamMetrics.lowestSubject.maxScore || 30} (${Math.round((midExamMetrics.lowestSubject.score / (midExamMetrics.lowestSubject.maxScore || 30)) * 100)}%)` : ""}
-              </span>
-            </div>
-          </div>
-
-          {/* Mid Examination Scores Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase font-bold text-[10px]">
-                <tr>
-                  <th className="p-3">Course / Subject Name</th>
-                  <th className="p-3 text-center">Examination Date</th>
-                  <th className="p-3 text-center">Maximum Marks</th>
-                  <th className="p-3 text-center">Score Obtained</th>
-                  <th className="p-3 text-center">Percentage</th>
-                  <th className="p-3 text-center">Performance Level</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {midExamMetrics.list.map((m, idx) => {
-                  const maxSc = m.maxScore || 30;
-                  const pct = Math.round((m.score / maxSc) * 100);
-                  return (
-                    <tr key={m.id || idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                      <td className="p-3 font-bold text-slate-900 dark:text-slate-100">{m.subjectName}</td>
-                      <td className="p-3 text-center font-mono text-slate-500">{m.examDate || "2026-07-15"}</td>
-                      <td className="p-3 text-center font-mono font-bold text-slate-600 dark:text-slate-400">{maxSc}</td>
-                      <td className="p-3 text-center font-mono font-extrabold text-indigo-600 dark:text-indigo-400 text-sm">{m.score}</td>
-                      <td className="p-3 text-center font-mono font-bold text-slate-800 dark:text-slate-200">{pct}%</td>
-                      <td className="p-3 text-center">
-                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase ${
-                          pct >= 80 ? "bg-emerald-100 text-emerald-800" :
-                          pct >= 60 ? "bg-indigo-100 text-indigo-800" : "bg-amber-100 text-amber-800"
-                        }`}>
-                          {pct >= 80 ? "Outstanding" : pct >= 60 ? "Satisfactory" : "Attention Needed"}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* 4. Subject Academic Performance Breakdown Table */}
-        <div className="space-y-3">
-          <div className="flex items-center space-x-2 text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-2">
-            <BookOpen className="w-4 h-4 text-indigo-500" />
-            <h3 className="text-sm font-bold uppercase tracking-wider">2. Academic Subject Examination Breakdown</h3>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase font-bold text-[10px]">
-                <tr>
-                  <th className="p-3">Course / Subject Name</th>
-                  <th className="p-3 text-center">Internal (20)</th>
-                  <th className="p-3 text-center">Practical (30)</th>
-                  <th className="p-3 text-center">Term End (50)</th>
-                  <th className="p-3 text-center">Total Score (100)</th>
-                  <th className="p-3 text-center">Grade</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {studentSubjectMarks.length > 0 ? (
-                  studentSubjectMarks.map((m, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                      <td className="p-3 font-bold text-slate-900 dark:text-slate-100">{m.subjectName}</td>
-                      <td className="p-3 text-center font-mono">{m.internal}</td>
-                      <td className="p-3 text-center font-mono">{m.practical}</td>
-                      <td className="p-3 text-center font-mono">{m.termEnd}</td>
-                      <td className="p-3 text-center font-extrabold text-indigo-600 dark:text-indigo-400 font-mono text-sm">
-                        {m.total}
-                      </td>
-                      <td className="p-3 text-center">
-                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase ${
-                          m.grade === "A+" || m.grade === "A" ? "bg-emerald-100 text-emerald-800" :
-                          m.grade === "B" || m.grade === "C" ? "bg-indigo-100 text-indigo-800" : "bg-rose-100 text-rose-800"
-                        }`}>
-                          {m.grade}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  // If student has no specific entries yet, display default division curriculum breakdown
-                  subjects.map((subj, idx) => {
-                    const studentGpa = activeStudent?.gpa ?? 3.0;
-                    const estScore = Math.min(98, Math.max(52, Math.round(studentGpa * 23 + (idx % 2 === 0 ? 5 : -4))));
-                    const estGrade = estScore >= 85 ? "A+" : estScore >= 70 ? "A" : estScore >= 60 ? "B" : "C";
-                    return (
-                      <tr key={subj.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                        <td className="p-3 font-bold text-slate-900 dark:text-slate-100">{subj.code} - {subj.name}</td>
-                        <td className="p-3 text-center font-mono">{Math.round(estScore * 0.2)}</td>
-                        <td className="p-3 text-center font-mono">{Math.round(estScore * 0.3)}</td>
-                        <td className="p-3 text-center font-mono">{Math.round(estScore * 0.5)}</td>
-                        <td className="p-3 text-center font-extrabold text-indigo-600 dark:text-indigo-400 font-mono text-sm">
-                          {estScore}
-                        </td>
-                        <td className="p-3 text-center">
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase bg-indigo-100 text-indigo-800">
-                            {estGrade}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* 5. Assignment & Coursework Activity Summary */}
-        <div className="space-y-3">
-          <div className="flex items-center space-x-2 text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-2">
-            <Layers className="w-4 h-4 text-emerald-500" />
-            <h3 className="text-sm font-bold uppercase tracking-wider">3. Coursework &amp; Activity Performance</h3>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Activity Stats */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 space-y-3 text-xs">
-              <h4 className="font-bold text-slate-800 dark:text-slate-200">Assignment Metrics</h4>
-
-              <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-2">
-                <span className="text-slate-500">Total Assigned Coursework:</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100">{totalAssigned} Tasks</span>
-              </div>
-
-              <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-2">
-                <span className="text-slate-500">Submissions Completed:</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">{totalCompleted} Submitted</span>
-              </div>
-
-              <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-2">
-                <span className="text-slate-500">Pending / Unsubmitted Tasks:</span>
-                <span className={`font-bold ${totalPending > 0 ? "text-amber-600" : "text-slate-400"}`}>
-                  {totalPending} Tasks
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-slate-500">Average Evaluated Score:</span>
-                <span className="font-extrabold text-indigo-600 dark:text-indigo-400">{averageAssignmentGradePercent}%</span>
-              </div>
-            </div>
-
-            {/* Participation & Engagement */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 space-y-3 text-xs">
-              <h4 className="font-bold text-slate-800 dark:text-slate-200">Classroom Participation &amp; Engagement</h4>
-
-              <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-2">
-                <span className="text-slate-500">Lecture Attendance Rate:</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100">{activeStudent?.overallAttendance ?? 80}%</span>
-              </div>
-
-              <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-2">
-                <span className="text-slate-500">Attended vs Missed Sessions:</span>
-                <span className="font-bold text-slate-700 dark:text-slate-300">
-                  {attendedLecturesCount} Attended / {missedLecturesCount} Missed
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-2">
-                <span className="text-slate-500">Participation Index:</span>
-                <span className="font-bold text-indigo-600 dark:text-indigo-400">{participationEngagementScore} / 100</span>
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-slate-500">On-Time Submission Rate:</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                  {assignmentCompletionRate >= 80 ? "95% (High Consistency)" : "60% (Irregular)"}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 6. Data-Driven Analysis (Strengths, Areas for Improvement, Recommendations) */}
-        <div className="space-y-4">
-          <div className="flex items-center space-x-2 text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-2">
-            <Zap className="w-4 h-4 text-amber-500" />
-            <h3 className="text-sm font-bold uppercase tracking-wider">4. Automated Performance Analysis &amp; Recommendations</h3>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            {/* Strengths */}
-            <div className="p-4 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-900/60 space-y-2">
-              <div className="flex items-center space-x-2 text-emerald-900 dark:text-emerald-300 font-bold">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Identified Academic Strengths</span>
-              </div>
-              <ul className="space-y-1.5 list-disc list-inside text-emerald-800 dark:text-emerald-300/90 leading-relaxed">
-                {analysisPoints.strengths.map((point, idx) => (
-                  <li key={idx}>{point}</li>
+        {!isStudent && (
+          <div className="report-no-print mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <label className="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500">Select student</label>
+            <div className="relative max-w-xl">
+              <select
+                value={activeStudent.id}
+                onChange={(event) => setSelectedStudentId(event.target.value)}
+                className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-10 text-sm font-semibold outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-950"
+              >
+                {visibleStudents.map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.name} · {student.enrollmentNo} · {student.divisionName}
+                  </option>
                 ))}
-              </ul>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-slate-400" />
             </div>
+          </div>
+        )}
+      </header>
 
-            {/* Areas Needing Improvement */}
-            <div className="p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 space-y-2">
-              <div className="flex items-center space-x-2 text-amber-900 dark:text-amber-300 font-bold">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                <span>Areas Needing Improvement</span>
+      {issueMessage && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <CheckCircle2 className="h-4 w-4" /> {issueMessage}
+        </div>
+      )}
+
+      <section className={`${cardClass} report-print-card`}>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-bold">Student profile</h2>
+            <p className={`${mutedClass} mt-1`}>Identity details from the current student record.</p>
+          </div>
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <ShieldCheck className="h-3.5 w-3.5" /> {activeStudent.status || "Status not recorded"}
+          </span>
+        </div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["Full name", activeStudent.name],
+            ["Enrollment number", activeStudent.enrollmentNo],
+            ["Division", activeStudent.divisionName],
+            ["Email", activeStudent.email]
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-slate-50 p-4 dark:bg-slate-950/70">
+              <p className="text-xs font-medium text-slate-500">{label}</p>
+              <p className="mt-1 break-words text-sm font-semibold">{value || "Not recorded"}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {kpis.map(({ label, value, icon: Icon, note }) => (
+          <article key={label} className={`${cardClass} report-print-card`}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
+                <p className="mt-3 text-2xl font-bold tracking-tight">{value}</p>
               </div>
-              <ul className="space-y-1.5 list-disc list-inside text-amber-800 dark:text-amber-300/90 leading-relaxed">
-                {analysisPoints.improvements.length > 0 ? (
-                  analysisPoints.improvements.map((point, idx) => <li key={idx}>{point}</li>)
-                ) : (
-                  <li>No critical areas needing immediate intervention detected.</li>
-                )}
-              </ul>
+              <div className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300"><Icon className="h-5 w-5" /></div>
             </div>
-          </div>
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{note}</p>
+          </article>
+        ))}
+      </section>
 
-          {/* Targeted Recommendations */}
-          <div className="p-4 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 space-y-2 text-xs">
-            <div className="flex items-center space-x-2 text-indigo-900 dark:text-indigo-300 font-bold">
-              <Award className="w-4 h-4 text-indigo-600" />
-              <span>Tailored Actionable Improvement Recommendations</span>
+      <section className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
+        <div className={`${cardClass} report-print-card`}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold">Subject-wise marks</h2>
+              <p className={`${mutedClass} mt-1`}>Recorded results for the selected semester.</p>
             </div>
-            <ul className="space-y-2 text-indigo-950 dark:text-indigo-200/90 leading-relaxed">
-              {analysisPoints.recommendations.map((rec, idx) => (
-                <li key={idx} className="flex items-start space-x-2">
-                  <span className="font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">•</span>
-                  <span>{rec}</span>
-                </li>
+            <BookOpen className="h-5 w-5 text-indigo-500" />
+          </div>
+          {studentMarks.length === 0 ? (
+            <div className="py-10 text-center">
+              <FileText className="mx-auto mb-2 h-7 w-7 text-slate-300" />
+              <p className="font-semibold">No subject marks recorded</p>
+              <p className={`${mutedClass} mt-1`}>Results will appear here when they are available.</p>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-5">
+              {studentMarks.map((item) => {
+                const score = Math.max(0, Math.min(100, Number(item.total || 0)));
+                return (
+                  <div key={item.id}>
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <span className="text-sm font-semibold">{item.subjectName}</span>
+                      <span className="text-sm font-bold tabular-nums">{item.total}/100</span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${score}%` }} />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">Internal: {item.internal ?? "—"} · Practical: {item.practical ?? "—"} · Grade: {item.grade || "—"}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className={`${cardClass} report-print-card`}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold">Mid-exam results</h2>
+              <p className={`${mutedClass} mt-1`}>Only saved examination scores are included.</p>
+            </div>
+            <Activity className="h-5 w-5 text-indigo-500" />
+          </div>
+          {studentMidMarks.length === 0 ? (
+            <div className="py-10 text-center">
+              <ClipboardList className="mx-auto mb-2 h-7 w-7 text-slate-300" />
+              <p className="font-semibold">No mid-exam results recorded</p>
+              <p className={`${mutedClass} mt-1`}>No estimated or sample scores are displayed.</p>
+            </div>
+          ) : (
+            <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              {studentMidMarks.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="text-sm font-semibold">{item.subjectName || subjects.find((s) => s.id === item.subjectId)?.name || "Subject"}</p>
+                    <p className="mt-1 text-xs text-slate-500">{item.examDate || "Date not recorded"}</p>
+                  </div>
+                  <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-bold dark:bg-slate-800">{item.score}/{item.maxScore}</span>
+                </div>
               ))}
-            </ul>
+              <div className="flex items-center justify-between pt-4 text-sm">
+                <span className="font-semibold text-slate-500">Overall mid-exam average</span>
+                <span className="font-bold">{formatPercent(midPercent ?? 0)}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        <div className={`${cardClass} report-print-card`}>
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300"><ClipboardList className="h-5 w-5" /></div>
+            <div><h2 className="text-lg font-bold">Assignments</h2><p className={mutedClass}>Submission activity available in the system.</p></div>
           </div>
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950"><p className="text-xs text-slate-500">Assigned</p><p className="mt-1 text-xl font-bold">{studentAssignments.length}</p></div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950"><p className="text-xs text-slate-500">Submitted</p><p className="mt-1 text-xl font-bold">{studentSubmissions.length}</p></div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950"><p className="text-xs text-slate-500">Evaluated</p><p className="mt-1 text-xl font-bold">{evaluatedSubmissions.length}</p></div>
+          </div>
+          {studentAssignments.length === 0 && <p className={`${mutedClass} mt-4`}>No assignments are recorded for this student's division.</p>}
         </div>
 
-        {/* 7. Official Endorsement Signatures Section */}
-        <div className="pt-6 border-t border-slate-200 dark:border-slate-800 grid grid-cols-3 gap-4 text-center text-xs">
-          <div>
-            <div className="h-10 flex items-end justify-center font-serif italic text-slate-400 text-sm">
-              Prof. S. Jenkins
-            </div>
-            <div className="border-t border-slate-300 dark:border-slate-700 pt-1 mt-1 font-bold text-slate-800 dark:text-slate-200">
-              Class Coordinator Signature
-            </div>
-            <span className="text-[10px] text-slate-400">Department of Computer Science</span>
+        <div className={`${cardClass} report-print-card`}>
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-amber-50 p-2.5 text-amber-600 dark:bg-amber-950 dark:text-amber-300"><AlertCircle className="h-5 w-5" /></div>
+            <div><h2 className="text-lg font-bold">Report actions</h2><p className={mutedClass}>Review and maintain report accuracy.</p></div>
           </div>
-
-          <div>
-            <div className="h-10 flex items-end justify-center font-serif italic text-slate-400 text-sm">
-              Dr. M. Vance
+          <div className="mt-5 space-y-3">
+            <div className="flex items-start gap-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-500" />
+              <div><p className="text-sm font-semibold">Data transparency</p><p className="text-xs text-slate-500">Missing values are shown as unavailable instead of being estimated.</p></div>
             </div>
-            <div className="border-t border-slate-300 dark:border-slate-700 pt-1 mt-1 font-bold text-slate-800 dark:text-slate-200">
-              Head of Academic Affairs
-            </div>
-            <span className="text-[10px] text-slate-400">EduSync University Registrar</span>
-          </div>
-
-          <div>
-            <div className="h-10 flex items-end justify-center font-mono text-[11px] text-indigo-500 font-bold">
-              DIGITAL-SEAL-VERIFIED
-            </div>
-            <div className="border-t border-slate-300 dark:border-slate-700 pt-1 mt-1 font-bold text-slate-800 dark:text-slate-200">
-              Official University Seal
-            </div>
-            <span className="text-[10px] text-slate-400">Timestamped {reportGenTimestamp}</span>
+            {isStudent ? (
+              <button onClick={() => { setIssueError(""); setIssueMessage(""); setShowIssue(true); }} className="report-no-print inline-flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 px-4 py-3 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-950/40">
+                <AlertCircle className="h-4 w-4" /> Report incorrect information
+              </button>
+            ) : (
+              <p className="text-xs text-slate-500">To correct source records, use the relevant marks, attendance, or student-management section.</p>
+            )}
+            {reportMeta?.lastGeneratedAt && <p className="text-xs text-slate-500">Report metadata available · Version {reportMeta.version}</p>}
           </div>
         </div>
+      </section>
 
-      </div>
+      {!isStudent && (
+        <section className={`${cardClass} report-no-print`}>
+          <div className="flex items-center gap-3">
+            <Users className="h-5 w-5 text-indigo-500" />
+            <div><h2 className="font-bold">Student roster</h2><p className={mutedClass}>Select another student to inspect their report.</p></div>
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {visibleStudents.slice(0, 9).map((student) => (
+              <button key={student.id} onClick={() => setSelectedStudentId(student.id)} className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors ${student.id === activeStudent.id ? "border-indigo-300 bg-indigo-50 dark:border-indigo-800 dark:bg-indigo-950/50" : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800"}`}>
+                <span className="min-w-0"><span className="block truncate text-sm font-semibold">{student.name}</span><span className="mt-1 block truncate text-xs text-slate-500">{student.enrollmentNo} · {student.divisionName}</span></span>
+                <span className="shrink-0 text-xs font-semibold text-indigo-600 dark:text-indigo-300">{student.id === activeStudent.id ? "Selected" : "View"}</span>
+              </button>
+            ))}
+          </div>
+          {visibleStudents.length === 0 && <p className={`${mutedClass} mt-4`}>No students match that search.</p>}
+        </section>
+      )}
+
+      {showIssue && isStudent && (
+        <div className="report-no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="report-issue-title" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-4">
+              <div><h2 id="report-issue-title" className="text-lg font-bold">Report an issue</h2><p className={`${mutedClass} mt-1`}>Tell your teacher what needs to be checked.</p></div>
+              <button onClick={() => setShowIssue(false)} aria-label="Close" className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-4 w-4" /></button>
+            </div>
+            <form onSubmit={handleSubmitIssue} className="mt-5 space-y-4">
+              <label className="block text-sm font-semibold">Issue category
+                <select value={issueCategory} onChange={(event) => setIssueCategory(event.target.value as ReportIssueCategory)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal dark:border-slate-700 dark:bg-slate-950">
+                  <option>Incorrect Mid Examination Score</option>
+                  <option>Incorrect Attendance</option>
+                  <option>Incorrect Assignment/Activity Score</option>
+                  <option>Incorrect Student Information</option>
+                  <option>Incorrect Performance Calculation</option>
+                  <option>Report Generation Error</option>
+                  <option>Other</option>
+                </select>
+              </label>
+              <label className="block text-sm font-semibold">Description
+                <textarea value={issueDescription} onChange={(event) => setIssueDescription(event.target.value)} rows={4} maxLength={1500} placeholder="Describe what appears incorrect…" className="mt-2 w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-950" />
+              </label>
+              {issueError && <p role="alert" className="text-sm text-rose-600">{issueError}</p>}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setShowIssue(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold dark:border-slate-700">Cancel</button>
+                <button type="submit" disabled={submittingIssue} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{submittingIssue ? "Submitting…" : "Submit issue"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
