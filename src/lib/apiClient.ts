@@ -67,5 +67,7 @@ export const apiPost = <T = any>(path: string, data?: unknown): Promise<T> =>
 
 export const apiPatch = <T = any>(path: string, data?: unknown): Promise<T> =>
   request<T>(path, { method: "PATCH", body: data !== undefined ? JSON.stringify(data) : undefined });
+export const apiPut = <T = any>(path: string, data?: unknown): Promise<T> =>
+  request<T>(path, { method: "PUT", body: data !== undefined ? JSON.stringify(data) : undefined });
 
 export const apiDelete = <T = any>(path: string): Promise<T> => request<T>(path, { method: "DELETE" });

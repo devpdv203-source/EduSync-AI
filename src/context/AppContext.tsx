@@ -1679,64 +1679,178 @@ const loadReportIssues = async () => {
     });
   };
 
-  const generateAIPredictionForStudent = async (studentId: string) => {
-    const targetStudent = students.find(s => s.id === studentId || s.uid === studentId);
-    if (!targetStudent) return;
 
-    try {
-      const studentInternalMarks = marks
-        .filter(m => m.studentId === targetStudent.id)
-        .reduce((acc, curr) => {
-          acc[curr.subjectName] = curr.internal;
-          return acc;
-        }, {} as Record<string, number>);
+const generateAIPredictionForStudent = async (studentId: string) => {
+  const targetStudent = students.find(
+    s => s.id === studentId || s.uid === studentId
+  );
 
-      const res = await fetch("/api/ai/predict", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studentName: targetStudent.name,
-          attendancePct: targetStudent.overallAttendance,
-          subjects: subjects.map(s => s.name),
-          internalMarks: Object.keys(studentInternalMarks).length > 0 ? studentInternalMarks : { "CS-501": 15, "CS-502": 14, "CS-504": 11 }
-        })
-      });
+  if (!targetStudent) {
+    console.warn("AI Prediction: Student record not found.");
+    return;
+  }
 
-      const data = await res.json();
-      if (data.success && data.predictions) {
-        const pred = data.predictions;
-        const newPrediction: AIPrediction = {
-          studentId: targetStudent.id,
-          studentName: targetStudent.name,
-          subjectId: "all",
-          subjectName: "Overall Performance",
-          predictedMarks: pred.predictedFinalMarks,
-          predictedAttendance: pred.projectedAttendance,
-          riskCategory: pred.riskCategory,
-          weakTopics: pred.weakSubjects || ["Key concepts under 70%"],
-          recommendations: pred.studyRecommendations || ["Review weak units before term end."],
-          generatedAt: new Date().toLocaleString()
-        };
+  const predictionSemesterId =
+    targetStudent.semesterId || selectedSemesterId;
 
-        setAiPredictions(prev => {
-          const filtered = prev.filter(p => p.studentId !== targetStudent.id);
-          return [newPrediction, ...filtered];
-        });
+  if (!predictionSemesterId) {
+    console.warn("AI Prediction: Semester information is missing.");
+    return;
+  }
 
-        // Update student risk status
-        setStudents(prev => prev.map(s => s.id === targetStudent.id ? { ...s, riskCategory: pred.riskCategory } : s));
+  // Get actual attendance records for this student and semester.
+  const attendanceSummary = getStudentOverallAttendanceSummary(
+    targetStudent.id,
+    predictionSemesterId
+  );
 
-        addNotification({
-          type: "risk_alert",
-          title: `AI Analysis Ready (${targetStudent.name})`,
-          message: `Predicted Final: ${pred.predictedFinalMarks}%, Risk Level: ${pred.riskCategory}`,
-          linkTab: "ai_analytics"
-        });
-      }
-    } catch (err) {
-      console.error("AI Prediction Error:", err);
+  if (attendanceSummary.totalConducted <= 0) {
+    addNotification({
+      type: "security",
+      title: "Insufficient Attendance Data",
+      message: "AI prediction requires actual attendance records for this semester."
+    });
+    return;
+  }
+
+  // Only include subjects belonging to the selected semester.
+  const semesterSubjects = subjects.filter(
+    s => s.semesterId === predictionSemesterId
+  );
+
+  const validSubjectIds = new Set(
+    semesterSubjects.map(s => s.id)
+  );
+
+  // Use only actual marks belonging to this student and semester.
+  const studentSemesterMarks = marks.filter(m =>
+    (m.studentId === targetStudent.id ||
+      m.studentId === targetStudent.uid) &&
+    m.semesterId === predictionSemesterId &&
+    validSubjectIds.has(m.subjectId) &&
+    Number.isFinite(m.internal) &&
+    m.internal >= 0 &&
+    m.internal <= 20
+  );
+
+  const studentInternalMarks = studentSemesterMarks.reduce(
+    (acc, curr) => {
+      acc[curr.subjectName] = curr.internal;
+      return acc;
+    },
+    {} as Record<string, number>
+  );
+
+  if (Object.keys(studentInternalMarks).length === 0) {
+    addNotification({
+      type: "security",
+      title: "Insufficient Marks Data",
+      message: "No valid internal marks were found for this student in the selected semester."
+    });
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/ai/predict", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        studentName: targetStudent.name,
+        attendancePct: attendanceSummary.overallPercentage,
+        subjects: semesterSubjects.map(s => s.name),
+        internalMarks: studentInternalMarks
+      })
+    });
+
+    if (!res.ok) {
+      throw new Error(`AI prediction API failed: ${res.status}`);
     }
-  };
+
+    const data = await res.json();
+
+    if (!data.success || !data.predictions) {
+      throw new Error("AI prediction response was unsuccessful.");
+    }
+
+    const pred = data.predictions;
+
+    const validRiskCategories = ["Low", "Medium", "High"];
+
+    if (
+      !Number.isFinite(pred.predictedFinalMarks) ||
+      pred.predictedFinalMarks < 0 ||
+      pred.predictedFinalMarks > 100 ||
+      !Number.isFinite(pred.projectedAttendance) ||
+      pred.projectedAttendance < 0 ||
+      pred.projectedAttendance > 100 ||
+      !validRiskCategories.includes(pred.riskCategory)
+    ) {
+      throw new Error("AI returned invalid prediction values.");
+    }
+
+    const newPrediction: AIPrediction = {
+      studentId: targetStudent.id,
+      studentName: targetStudent.name,
+      subjectId: "all",
+      subjectName: "Overall Performance",
+      predictedMarks: pred.predictedFinalMarks,
+      predictedAttendance: pred.projectedAttendance,
+      riskCategory: pred.riskCategory,
+      weakTopics: Array.isArray(pred.weakSubjects)
+        ? pred.weakSubjects.filter(
+            (item: unknown): item is string => typeof item === "string"
+          )
+        : [],
+      recommendations: Array.isArray(pred.studyRecommendations)
+        ? pred.studyRecommendations.filter(
+            (item: unknown): item is string => typeof item === "string"
+          )
+        : [],
+      generatedAt: new Date().toLocaleString()
+    };
+
+    setAiPredictions(prev => {
+      const filtered = prev.filter(
+        p => p.studentId !== targetStudent.id
+      );
+
+      return [newPrediction, ...filtered];
+    });
+
+    // Update the student's current AI risk classification.
+    setStudents(prev =>
+      prev.map(s =>
+        s.id === targetStudent.id
+          ? { ...s, riskCategory: pred.riskCategory }
+          : s
+      )
+    );
+
+    addNotification({
+      type: "risk_alert",
+      title: `AI Analysis Ready (${targetStudent.name})`,
+      message: `Predicted Final: ${pred.predictedFinalMarks}%, Risk Level: ${pred.riskCategory}`,
+      linkTab: "ai_analytics"
+    });
+
+  } catch (err) {
+    console.error("AI Prediction Error:", err);
+
+    addNotification({
+      type: "security",
+      title: "AI Prediction Failed",
+      message: err instanceof Error
+        ? err.message
+        : "Unable to generate AI prediction."
+    });
+  }
+};
+
+
+  
+      
 
   const updateProfile = (updated: Partial<UserProfile>) => {
     setCurrentUser(prev => ({ ...prev, ...updated }));

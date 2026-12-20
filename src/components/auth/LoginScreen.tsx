@@ -46,7 +46,7 @@ export const LoginScreen: React.FC = () => {
           <div className="w-14 h-14 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-md">
             <ShieldCheck className="w-7 h-7 text-white" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">CampusCore</h1>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">EduSync AI</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Sign in to your Student, Teacher, or Admin account.
           </p>

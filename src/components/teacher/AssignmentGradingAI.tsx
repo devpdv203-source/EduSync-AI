@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { apiGet, apiPost } from "../../lib/apiClient";
+import { apiGet, apiPost, apiPut } from "../../lib/apiClient";
 import type { Assignment, Submission } from "../../types";
 import { BrainCircuit, CheckCircle2, Loader2, Save, ShieldCheck } from "lucide-react";
 
@@ -42,7 +42,7 @@ export const AssignmentGradingAI: React.FC<{ assignment: Assignment; submissions
   const saveKey = async () => {
     setBusy("key"); setError(""); setMessage("");
     try {
-      const r: any = await apiPost(`/api/ai-assignment-grading/${assignment.id}/answer-key`, { questions });
+      const r: any = await apiPut(`/api/ai-assignment-grading/${assignment.id}/answer-key`, { questions });
       setMessage(`Private answer key saved (${r.totalMarks} marks total).`);
     } catch (e: any) { setError(e.message || "Could not save answer key."); }
     finally { setBusy(null); }

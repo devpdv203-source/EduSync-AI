@@ -15,6 +15,8 @@ import attendanceRoutes from "./backend/routes/attendance.routes";
 import marksRoutes from "./backend/routes/marks.routes";
 import midExamMarksRoutes from "./backend/routes/midExamMarks.routes";
 import assignmentsRoutes from "./backend/routes/assignments.routes";
+import aiAssignmentGradingRoutes from "./backend/routes/aiAssignmentGrading.routes";
+import teacherAdvisorRoutes from "./backend/routes/teacherAdvisor.routes";
 import { isFirebaseAdminConfigured, getFirebaseAdminError } from "./backend/config/firebase";
 import reportsRoutes from "./backend/routes/reports.routes";
 import filesRoutes from "./backend/routes/files.routes";
@@ -56,6 +58,8 @@ app.use("/api/attendance", attendanceRoutes);
 app.use("/api/marks", marksRoutes);
 app.use("/api/mid-exam-marks", midExamMarksRoutes);
 app.use("/api/assignments", assignmentsRoutes);
+app.use("/api/ai-assignment-grading", aiAssignmentGradingRoutes);
+app.use("/api/teacher-advisor", teacherAdvisorRoutes);
 app.use("/api/reports", reportsRoutes);
 app.use("/api/files", filesRoutes);
 app.use("/api/study-materials", studyMaterialsRoutes);
@@ -81,7 +85,7 @@ function getGenAIClient(): GoogleGenAI | null {
 
 // Health Check
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", service: "CampusCore Backend", timestamp: new Date().toISOString() });
+  res.json({ status: "ok", service: "EduSync AI Backend", timestamp: new Date().toISOString() });
 });
 
 // AI Prediction & Risk Analysis API Endpoint
